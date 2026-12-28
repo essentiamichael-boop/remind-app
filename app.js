@@ -24,20 +24,36 @@ async function cloudCreate(r){if(!cloudReady)return;await tablesDB.createRow({da
 async function cloudUpdate(r){if(!cloudReady)return;await tablesDB.updateRow({databaseId:DATABASE_ID,tableId:TABLE_ID,rowId:r.id,data:{status:r.status,title:r.title,description:r.description||'',scheduled_at:new Date(r.date+'T'+r.time+':00').toISOString(),timezone:r.timezone||'Africa/Lagos'}})}
 async function cloudDelete(id){if(!cloudReady)return;await tablesDB.deleteRow({databaseId:DATABASE_ID,tableId:TABLE_ID,rowId:id})}
 async function connectCloud(){
+ cloudReady=false;
  try{
-  if(!window.Appwrite)throw new Error('Appwrite SDK did not load');
+  if(!window.Appwrite)throw new Error('Appwrite SDK did not load. Check your internet connection and reload the app.');
   const client=new Appwrite.Client().setEndpoint(APPWRITE_ENDPOINT).setProject(APPWRITE_PROJECT);
   account=new Appwrite.Account(client);tablesDB=new Appwrite.TablesDB(client);
   try{currentUser=await account.get()}catch(e){await account.createAnonymousSession();currentUser=await account.get()}
-  const response=await tablesDB.listRows({databaseId:DATABASE_ID,tableId:TABLE_ID,queries:[Appwrite.Query.equal('owner_id',currentUser.$id),Appwrite.Query.orderAsc('scheduled_at'),Appwrite.Query.limit(500)]});
-  if(response.rows.length===0&&reminders.length){
-   setCloudStatus('Saving your existing reminders to your private cloud space…');
-   for(const r of reminders){try{await cloudCreate(r)}catch(e){console.warn('Reminder migration failed',r.id,e)}}
-   const migrated=await tablesDB.listRows({databaseId:DATABASE_ID,tableId:TABLE_ID,queries:[Appwrite.Query.equal('owner_id',currentUser.$id),Appwrite.Query.orderAsc('scheduled_at'),Appwrite.Query.limit(500)]});
-   reminders=migrated.rows.map(fromCloudRow);
-  }else{reminders=response.rows.map(fromCloudRow)}
-  save();cloudReady=true;setCloudStatus('Connected. Your reminders are syncing privately to your Appwrite account on this device.');render();
- }catch(error){console.error('Cloud connection failed',error);setCloudStatus('Cloud connection is not ready yet. Your reminders remain saved on this device.');toast('Cloud sync could not connect');}
+  cloudReady=true;
+  setCloudStatus('Connected to Appwrite. Checking your private reminders…');
+  let response=await tablesDB.listRows({databaseId:DATABASE_ID,tableId:TABLE_ID,queries:[Appwrite.Query.equal('owner_id',currentUser.$id),Appwrite.Query.orderAsc('scheduled_at'),Appwrite.Query.limit(500)]});
+  let cloudRows=response.rows||[];
+  const cloudIds=new Set(cloudRows.map(r=>r.$id));
+  const localOnly=reminders.filter(r=>!cloudIds.has(r.id));
+  const failed=[];
+  if(localOnly.length){
+   setCloudStatus('Safely syncing reminders already saved on this device…');
+   for(const r of localOnly){try{await cloudCreate(r)}catch(e){failed.push(r);console.warn('Reminder migration failed',r.id,e)}}
+   response=await tablesDB.listRows({databaseId:DATABASE_ID,tableId:TABLE_ID,queries:[Appwrite.Query.equal('owner_id',currentUser.$id),Appwrite.Query.orderAsc('scheduled_at'),Appwrite.Query.limit(500)]});
+   cloudRows=response.rows||[];
+  }
+  reminders=cloudRows.map(fromCloudRow);
+  const syncedIds=new Set(reminders.map(r=>r.id));
+  for(const r of failed){if(!syncedIds.has(r.id))reminders.push(r)}
+  save();setCloudStatus('Connected. Your reminders are syncing privately to Appwrite on this device.');render();
+ }catch(error){
+  cloudReady=false;
+  console.error('Cloud connection failed',error);
+  const detail=error&&error.message?error.message:'Please check the connection and try again.';
+  setCloudStatus('Not connected: '+detail+' Your reminders remain saved on this device.');
+  toast('Cloud sync could not connect');
+ }
 }
 $('#addBtn').onclick=openModal;$('#closeModal').onclick=closeModal;$('#cancelModal').onclick=closeModal;$('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal()});
 $('#reminderForm').addEventListener('submit',async e=>{e.preventDefault();const f=e.currentTarget;const r={id:crypto.randomUUID(),title:f.title.value.trim(),description:f.description.value.trim(),date:f.date.value,time:f.time.value,status:'pending',source:'manual',timezone:'Africa/Lagos'};reminders.push(r);save();closeModal();f.reset();view='today';render();if(cloudReady){try{await cloudCreate(r);toast('Reminder saved and synced')}catch(err){console.error(err);toast('Saved here, but cloud sync failed')}}else toast('Reminder saved on this device')});
