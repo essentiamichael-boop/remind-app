@@ -9,7 +9,7 @@ let reminders=[];
 try{const stored=JSON.parse(localStorage.getItem(STORE)||'[]');reminders=Array.isArray(stored)?stored:[]}catch(error){console.warn('Local reminder data could not be read',error)}
 let editingId=null;
 let view='today';
-let account=null,tablesDB=null,currentUser=null,cloudReady=false,cloudBusy=false;
+let account=null,currentUser=null,cloudReady=false;
 const fmtDate=d=>new Date(d).toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'});
 const localDate=()=>{const d=new Date();return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,10)};
 const save=()=>localStorage.setItem(STORE,JSON.stringify(reminders));
@@ -45,11 +45,6 @@ async function notifierRequest(path,options={}){
  if(!res.ok)throw new Error(data.error||'Notification service request failed ('+res.status+').');
  return data;
 }
-async function syncNotificationMirror(){
- if(!cloudReady||!account)return;
- const rows=reminders.map(r=>({id:r.id,title:r.title,description:r.description||'',scheduled_at:lagosDateTimeToIso(r.date,r.time),status:r.status||'pending',source:r.source||'manual'}));
- await notifierRequest('/api/reminders/sync',{method:'POST',body:JSON.stringify({reminders:rows})});
-}
 function base64UrlToBytes(value){
  const normalized=value.replace(/-/g,'+').replace(/_/g,'/');
  const raw=atob(normalized+'='.repeat((4-normalized.length%4)%4));
@@ -80,20 +75,19 @@ async function enablePushNotifications(){
  if(!test.sent)throw new Error('The device subscription was saved, but the test notification could not be delivered.');
  return true;
 }
-function rowPermissions(){const role=Appwrite.Role.user(currentUser.$id);return [Appwrite.Permission.read(role),Appwrite.Permission.update(role),Appwrite.Permission.delete(role)]}
 function lagosDateTimeToIso(date,time){const [y,m,d]=date.split('-').map(Number);const [h,min]=time.split(':').map(Number);return new Date(Date.UTC(y,m-1,d,h-1,min,0)).toISOString()}
 function lagosParts(iso){const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Lagos',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date(iso));const p=Object.fromEntries(parts.map(x=>[x.type,x.value]));return {date:p.year+'-'+p.month+'-'+p.day,time:p.hour+':'+p.minute}}
-function toCloudData(r){return {owner_id:currentUser.$id,title:r.title,description:r.description||'',scheduled_at:lagosDateTimeToIso(r.date,r.time),timezone:'Africa/Lagos',status:r.status||'pending',source:r.source||'manual'}}
-function fromCloudRow(r){const local=lagosParts(r.scheduled_at);return {id:r.$id,title:r.title,description:r.description||'',date:local.date,time:local.time,status:r.status,source:r.source||'manual',timezone:r.timezone||'Africa/Lagos'}}
-async function cloudCreate(r){if(!cloudReady)return;await tablesDB.createRow({databaseId:DATABASE_ID,tableId:TABLE_ID,rowId:r.id,data:toCloudData(r),permissions:rowPermissions()})}
-async function cloudUpdate(r){if(!cloudReady)return;await tablesDB.updateRow({databaseId:DATABASE_ID,tableId:TABLE_ID,rowId:r.id,data:{status:r.status,title:r.title,description:r.description||'',scheduled_at:lagosDateTimeToIso(r.date,r.time),timezone:r.timezone||'Africa/Lagos'}})}
-async function cloudDelete(id){if(!cloudReady)return;await tablesDB.deleteRow({databaseId:DATABASE_ID,tableId:TABLE_ID,rowId:id})}
+function toCloudData(r){return {id:r.id,title:r.title,description:r.description||'',scheduled_at:lagosDateTimeToIso(r.date,r.time),timezone:'Africa/Lagos',status:r.status||'pending',source:r.source||'manual'}}
+function fromCloudRow(r){const local=lagosParts(r.scheduled_at);return {id:r.id,title:r.title,description:r.description||'',date:local.date,time:local.time,status:r.status,source:r.source||'manual',timezone:r.timezone||'Africa/Lagos'}}
+async function cloudCreate(r){if(!cloudReady)return;await notifierRequest('/api/reminders',{method:'POST',body:JSON.stringify(toCloudData(r))})}
+async function cloudUpdate(r){if(!cloudReady)return;await notifierRequest('/api/reminders/'+encodeURIComponent(r.id),{method:'PATCH',body:JSON.stringify(toCloudData(r))})}
+async function cloudDelete(id){if(!cloudReady)return;await notifierRequest('/api/reminders/'+encodeURIComponent(id),{method:'DELETE'})}
 async function connectCloud(){
  cloudReady=false;
  try{
   if(!window.Appwrite)throw new Error('Appwrite SDK did not load. Check your internet connection and reload the app.');
   const client=new Appwrite.Client().setEndpoint(APPWRITE_ENDPOINT).setProject(APPWRITE_PROJECT);
-  account=new Appwrite.Account(client);tablesDB=new Appwrite.TablesDB(client);
+  account=new Appwrite.Account(client);
   try{currentUser=await account.get()}catch(e){
    const unauthenticated=e?.code===401||e?.type==='user_unauthorized';
    if(!unauthenticated)throw e;
@@ -101,22 +95,25 @@ async function connectCloud(){
    currentUser=await account.get();
   }
   cloudReady=true;
-  setCloudStatus('Connected to Appwrite. Checking your private reminders…');
-  let response=await tablesDB.listRows({databaseId:DATABASE_ID,tableId:TABLE_ID,queries:[Appwrite.Query.equal('owner_id',currentUser.$id),Appwrite.Query.orderAsc('scheduled_at'),Appwrite.Query.limit(500)]});
-  let cloudRows=response.rows||[];
-  const cloudIds=new Set(cloudRows.map(r=>r.$id));
+  setCloudStatus('Connected to your private account. Loading reminders…');
+  let result=await notifierRequest('/api/reminders',{method:'GET'});
+  let cloudRows=result.reminders||[];
+  const cloudIds=new Set(cloudRows.map(r=>r.id));
   const localOnly=reminders.filter(r=>!cloudIds.has(r.id));
   const failed=[];
   if(localOnly.length){
-   setCloudStatus('Safely syncing reminders already saved on this device…');
+   setCloudStatus('Syncing reminders already saved on this device…');
    for(const r of localOnly){try{await cloudCreate(r)}catch(e){failed.push(r);console.warn('Reminder migration failed',r.id,e)}}
-   response=await tablesDB.listRows({databaseId:DATABASE_ID,tableId:TABLE_ID,queries:[Appwrite.Query.equal('owner_id',currentUser.$id),Appwrite.Query.orderAsc('scheduled_at'),Appwrite.Query.limit(500)]});
-   cloudRows=response.rows||[];
+   result=await notifierRequest('/api/reminders',{method:'GET'});
+   cloudRows=result.reminders||[];
   }
   reminders=cloudRows.map(fromCloudRow);
   const syncedIds=new Set(reminders.map(r=>r.id));
   for(const r of failed){if(!syncedIds.has(r.id))reminders.push(r)}
-  save();setCloudStatus('Connected. Your reminders are syncing privately to Appwrite on this device.');render();syncNotificationMirror().catch(error=>console.warn('Notification schedule sync is pending',error));syncExistingPushSubscription().catch(error=>console.warn('Push subscription refresh is pending',error));
+  save();
+  setCloudStatus('Connected. Your reminders are saved privately in the cloud.');
+  render();
+  syncExistingPushSubscription().catch(error=>console.warn('Push subscription refresh is pending',error));
  }catch(error){
   cloudReady=false;
   console.error('Cloud connection failed',error);
@@ -126,8 +123,8 @@ async function connectCloud(){
  }
 }
 $('#addBtn').onclick=openModal;$('#closeModal').onclick=closeModal;$('#cancelModal').onclick=closeModal;$('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal()});
-$('#reminderForm').addEventListener('submit',async e=>{e.preventDefault();const f=e.currentTarget;const existing=editingId?reminders.find(x=>x.id===editingId):null;const r={id:editingId||crypto.randomUUID(),title:f.elements.namedItem('title').value.trim(),description:f.elements.namedItem('description').value.trim(),date:f.elements.namedItem('date').value,time:f.elements.namedItem('time').value,status:existing?.status||'pending',source:existing?.source||'manual',timezone:'Africa/Lagos'};if(existing)Object.assign(existing,r);else reminders.push(r);save();closeModal();f.reset();editingId=null;view=r.status==='completed'?'completed':r.date===localDate()?'today':'upcoming';render();if(cloudReady){try{if(existing)await cloudUpdate(r);else await cloudCreate(r);toast(existing?'Reminder updated and synced':'Reminder saved and synced');try{await syncNotificationMirror()}catch(syncError){console.warn('Notification schedule sync is pending',syncError);toast('Saved to cloud. Notification schedule will retry next time the app opens.')}}catch(err){console.error(err);toast('Saved here, but cloud sync failed')}}else toast(existing?'Reminder updated on this device':'Reminder saved on this device')});
-document.addEventListener('click',async e=>{const edit=e.target.closest('[data-edit]');if(edit){const r=reminders.find(x=>x.id===edit.dataset.edit);if(r)openModal(r)}const c=e.target.closest('[data-complete]');if(c){const r=reminders.find(x=>x.id===c.dataset.complete);if(r){r.status=r.status==='completed'?'pending':'completed';save();render();if(cloudReady){try{await cloudUpdate(r);try{await syncNotificationMirror()}catch(syncError){console.warn(syncError);toast('Updated in cloud; notification schedule will retry later')}}catch(err){console.error(err);toast('Update saved here; cloud sync failed')}}else toast('Reminder updated')}}const d=e.target.closest('[data-delete]');if(d){const id=d.dataset.delete;reminders=reminders.filter(x=>x.id!==id);save();render();if(cloudReady){try{await cloudDelete(id);toast('Reminder deleted');try{await syncNotificationMirror()}catch(syncError){console.warn(syncError);toast('Deleted from cloud; notification schedule will retry later')}}catch(err){console.error(err);toast('Deleted here; cloud sync failed')}}else toast('Reminder deleted')}});
+$('#reminderForm').addEventListener('submit',async e=>{e.preventDefault();const f=e.currentTarget;const existing=editingId?reminders.find(x=>x.id===editingId):null;const r={id:editingId||crypto.randomUUID(),title:f.elements.namedItem('title').value.trim(),description:f.elements.namedItem('description').value.trim(),date:f.elements.namedItem('date').value,time:f.elements.namedItem('time').value,status:existing?.status||'pending',source:existing?.source||'manual',timezone:'Africa/Lagos'};if(existing)Object.assign(existing,r);else reminders.push(r);save();closeModal();f.reset();editingId=null;view=r.status==='completed'?'completed':r.date===localDate()?'today':'upcoming';render();if(cloudReady){try{if(existing)await cloudUpdate(r);else await cloudCreate(r);toast(existing?'Reminder updated and synced':'Reminder saved and synced')}catch(err){console.error(err);toast('Saved here, but cloud sync failed')}}else toast(existing?'Reminder updated on this device':'Reminder saved on this device')});
+document.addEventListener('click',async e=>{const edit=e.target.closest('[data-edit]');if(edit){const r=reminders.find(x=>x.id===edit.dataset.edit);if(r)openModal(r)}const c=e.target.closest('[data-complete]');if(c){const r=reminders.find(x=>x.id===c.dataset.complete);if(r){r.status=r.status==='completed'?'pending':'completed';save();render();if(cloudReady){try{await cloudUpdate(r)}catch(err){console.error(err);toast('Update saved here; cloud sync failed')}}else toast('Reminder updated')}}const d=e.target.closest('[data-delete]');if(d){const id=d.dataset.delete;reminders=reminders.filter(x=>x.id!==id);save();render();if(cloudReady){try{await cloudDelete(id);toast('Reminder deleted')}catch(err){console.error(err);toast('Deleted here; cloud sync failed')}}else toast('Reminder deleted')}});
 document.querySelectorAll('.nav-item[data-view]').forEach(b=>b.addEventListener('click',()=>{view=b.dataset.view;render();setSidebarOpen(false)}));
 $('#viewAllBtn').onclick=()=>{view='upcoming';render()};
 function toggleTheme(){document.body.classList.toggle('dark');localStorage.setItem('remind-theme',document.body.classList.contains('dark')?'dark':'light')}
