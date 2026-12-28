@@ -118,8 +118,11 @@ async function connectCloud(){
   cloudRows=result.reminders||[];
   const pendingDeleteSet=new Set(deletedIds);
   reminders=cloudRows.filter(r=>!pendingDeleteSet.has(r.id)).map(fromCloudRow);
-  const syncedIds=new Set(reminders.map(r=>r.id));
-  for(const local of failed){if(!syncedIds.has(local.id)&&!deletedIds.includes(local.id))reminders.push(local)}
+  for(const local of failed){
+   if(deletedIds.includes(local.id))continue;
+   const index=reminders.findIndex(r=>r.id===local.id);
+   if(index>=0)reminders[index]=local;else reminders.push(local);
+  }
   save();
   setCloudStatus('Connected. Your reminders are saved privately in the cloud.');
   render();
