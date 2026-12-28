@@ -155,35 +155,38 @@ async function subscribe(request, env, ownerId) {
 async function scheduledDispatch(env) {
   const now = new Date().toISOString();
   const due = await env.DB.prepare(
-    "SELECT id,owner_id,title,description,scheduled_at FROM reminders WHERE status='pending' AND notified_at IS NULL AND scheduled_at<=? ORDER BY scheduled_at LIMIT 8"
+    "SELECT id,owner_id,title,description,scheduled_at FROM reminders WHERE status='pending' AND notified_at IS NULL AND scheduled_at<=? ORDER BY scheduled_at LIMIT 1"
   ).bind(now).all();
   for (const reminder of due.results || []) {
-    const subs = await env.DB.prepare('SELECT id,endpoint,p256dh,auth FROM push_subscriptions WHERE owner_id=? LIMIT 5').bind(reminder.owner_id).all();
-    if (!(subs.results || []).length) continue;
-    let allDone = true;
-    for (const sub of subs.results) {
-      const prior = await env.DB.prepare('SELECT sent_at FROM push_deliveries WHERE owner_id=? AND reminder_id=? AND subscription_id=?').bind(reminder.owner_id,reminder.id,sub.id).first();
-      if (prior) continue;
-      try {
-        const result = await sendWebPush(sub, {
-          title: 'Reminder',
-          body: reminder.title,
-          url: 'https://essentiamichael-boop.github.io/remind-app/',
-          id: reminder.id,
-          tag: 'remind-' + reminder.id
-        }, env);
-        if (result.status === 404 || result.status === 410) {
-          await env.DB.prepare('DELETE FROM push_subscriptions WHERE id=?').bind(sub.id).run();
-          continue;
-        }
-        if (result.status < 200 || result.status >= 300) { allDone = false; continue; }
-        await env.DB.prepare('INSERT OR IGNORE INTO push_deliveries (owner_id,reminder_id,subscription_id) VALUES (?,?,?)').bind(reminder.owner_id,reminder.id,sub.id).run();
-      } catch (error) {
-        console.error('Push delivery failed', error);
-        allDone = false;
-      }
+    const next = await env.DB.prepare(
+      'SELECT id,endpoint,p256dh,auth FROM push_subscriptions WHERE owner_id=? AND id NOT IN (SELECT subscription_id FROM push_deliveries WHERE owner_id=? AND reminder_id=?) LIMIT 1'
+    ).bind(reminder.owner_id,reminder.owner_id,reminder.id).first();
+    if (!next) {
+      const total = await env.DB.prepare('SELECT COUNT(*) AS count FROM push_subscriptions WHERE owner_id=?').bind(reminder.owner_id).first();
+      if (total && total.count > 0) await env.DB.prepare('UPDATE reminders SET notified_at=? WHERE owner_id=? AND id=?').bind(now,reminder.owner_id,reminder.id).run();
+      continue;
     }
-    if (allDone) await env.DB.prepare('UPDATE reminders SET notified_at=? WHERE owner_id=? AND id=?').bind(now,reminder.owner_id,reminder.id).run();
+    try {
+      const result = await sendWebPush(next, {
+        title: 'Reminder',
+        body: reminder.title,
+        url: 'https://essentiamichael-boop.github.io/remind-app/',
+        id: reminder.id,
+        tag: 'remind-' + reminder.id
+      }, env);
+      if (result.status === 404 || result.status === 410) {
+        await env.DB.prepare('DELETE FROM push_subscriptions WHERE id=?').bind(next.id).run();
+        continue;
+      }
+      if (result.status < 200 || result.status >= 300) continue;
+      await env.DB.prepare('INSERT OR IGNORE INTO push_deliveries (owner_id,reminder_id,subscription_id) VALUES (?,?,?)').bind(reminder.owner_id,reminder.id,next.id).run();
+      const remaining = await env.DB.prepare(
+        'SELECT COUNT(*) AS count FROM push_subscriptions WHERE owner_id=? AND id NOT IN (SELECT subscription_id FROM push_deliveries WHERE owner_id=? AND reminder_id=?)'
+      ).bind(reminder.owner_id,reminder.owner_id,reminder.id).first();
+      if (remaining && remaining.count === 0) await env.DB.prepare('UPDATE reminders SET notified_at=? WHERE owner_id=? AND id=?').bind(now,reminder.owner_id,reminder.id).run();
+    } catch (error) {
+      console.error('Push delivery failed', error);
+    }
   }
 }
 export default {
