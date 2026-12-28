@@ -1,10 +1,14 @@
 const $=s=>document.querySelector(s);
 const STORE='remind-app-items-v1';
+const DELETED_STORE='remind-app-deleted-v1';
 const APPWRITE_ENDPOINT='https://fra.cloud.appwrite.io/v1';
 const APPWRITE_PROJECT='6b32d0b600369c7329a9';
 const NOTIFIER_API='https://remind-notifier.essentiamichael.workers.dev';
 let reminders=[];
 try{const stored=JSON.parse(localStorage.getItem(STORE)||'[]');reminders=Array.isArray(stored)?stored:[]}catch(error){console.warn('Local reminder data could not be read',error)}
+let deletedIds=[];
+try{const removed=JSON.parse(localStorage.getItem(DELETED_STORE)||'[]');deletedIds=Array.isArray(removed)?removed.filter(x=>typeof x==='string'):[]}catch(error){console.warn('Local deletion queue could not be read',error)}
+const saveDeleted=()=>localStorage.setItem(DELETED_STORE,JSON.stringify(deletedIds));
 let editingId=null;
 let view='today';
 let account=null,currentUser=null,cloudReady=false,cloudConnecting=false;
@@ -78,9 +82,9 @@ function lagosDateTimeToIso(date,time){const [y,m,d]=date.split('-').map(Number)
 function lagosParts(iso){const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Lagos',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date(iso));const p=Object.fromEntries(parts.map(x=>[x.type,x.value]));return {date:p.year+'-'+p.month+'-'+p.day,time:p.hour+':'+p.minute}}
 function toCloudData(r){return {id:r.id,title:r.title,description:r.description||'',scheduled_at:lagosDateTimeToIso(r.date,r.time),timezone:'Africa/Lagos',status:r.status||'pending',source:r.source||'manual'}}
 function fromCloudRow(r){const local=lagosParts(r.scheduled_at);return {id:r.id,title:r.title,description:r.description||'',date:local.date,time:local.time,status:r.status,source:r.source||'manual',timezone:r.timezone||'Africa/Lagos'}}
-async function cloudCreate(r){if(!cloudReady)return;await notifierRequest('/api/reminders',{method:'POST',body:JSON.stringify(toCloudData(r))})}
-async function cloudUpdate(r){if(!cloudReady)return;await notifierRequest('/api/reminders/'+encodeURIComponent(r.id),{method:'PATCH',body:JSON.stringify(toCloudData(r))})}
-async function cloudDelete(id){if(!cloudReady)return;await notifierRequest('/api/reminders/'+encodeURIComponent(id),{method:'DELETE'})}
+async function cloudCreate(r){if(!cloudReady)return;await notifierRequest('/api/reminders',{method:'POST',body:JSON.stringify(toCloudData(r))});delete r._dirty;save()}
+async function cloudUpdate(r){if(!cloudReady)return;await notifierRequest('/api/reminders/'+encodeURIComponent(r.id),{method:'PATCH',body:JSON.stringify(toCloudData(r))});delete r._dirty;save()}
+async function cloudDelete(id){if(!cloudReady)return;await notifierRequest('/api/reminders/'+encodeURIComponent(id),{method:'DELETE'});deletedIds=deletedIds.filter(x=>x!==id);saveDeleted()}
 async function connectCloud(){
  if(cloudConnecting)return;
  cloudConnecting=true;
@@ -97,20 +101,25 @@ async function connectCloud(){
   }
   cloudReady=true;
   setCloudStatus('Connected to your private account. Loading reminders…');
+  const pendingDeletes=[...new Set(deletedIds)];
+  for(const id of pendingDeletes){try{await cloudDelete(id)}catch(e){console.warn('Pending deletion will retry',id,e)}}
   let result=await notifierRequest('/api/reminders',{method:'GET'});
   let cloudRows=result.reminders||[];
-  const cloudIds=new Set(cloudRows.map(r=>r.id));
-  const localOnly=reminders.filter(r=>!cloudIds.has(r.id));
+  const cloudMap=new Map(cloudRows.map(r=>[r.id,r]));
   const failed=[];
-  if(localOnly.length){
-   setCloudStatus('Syncing reminders already saved on this device…');
-   for(const r of localOnly){try{await cloudCreate(r)}catch(e){failed.push(r);console.warn('Reminder migration failed',r.id,e)}}
-   result=await notifierRequest('/api/reminders',{method:'GET'});
-   cloudRows=result.reminders||[];
+  for(const local of reminders){
+   if(deletedIds.includes(local.id))continue;
+   if(local._dirty||!cloudMap.has(local.id)){
+    try{if(cloudMap.has(local.id))await cloudUpdate(local);else await cloudCreate(local)}
+    catch(e){local._dirty=true;failed.push(local);console.warn('Reminder sync will retry',local.id,e)}
+   }
   }
-  reminders=cloudRows.map(fromCloudRow);
+  result=await notifierRequest('/api/reminders',{method:'GET'});
+  cloudRows=result.reminders||[];
+  const pendingDeleteSet=new Set(deletedIds);
+  reminders=cloudRows.filter(r=>!pendingDeleteSet.has(r.id)).map(fromCloudRow);
   const syncedIds=new Set(reminders.map(r=>r.id));
-  for(const r of failed){if(!syncedIds.has(r.id))reminders.push(r)}
+  for(const local of failed){if(!syncedIds.has(local.id)&&!deletedIds.includes(local.id))reminders.push(local)}
   save();
   setCloudStatus('Connected. Your reminders are saved privately in the cloud.');
   render();
