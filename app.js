@@ -7,7 +7,7 @@ let reminders=[];
 try{const stored=JSON.parse(localStorage.getItem(STORE)||'[]');reminders=Array.isArray(stored)?stored:[]}catch(error){console.warn('Local reminder data could not be read',error)}
 let editingId=null;
 let view='today';
-let account=null,currentUser=null,cloudReady=false;
+let account=null,currentUser=null,cloudReady=false,cloudConnecting=false;
 const fmtDate=d=>new Date(d).toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'});
 const localDate=()=>{const d=new Date();return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,10)};
 const save=()=>localStorage.setItem(STORE,JSON.stringify(reminders));
@@ -82,6 +82,8 @@ async function cloudCreate(r){if(!cloudReady)return;await notifierRequest('/api/
 async function cloudUpdate(r){if(!cloudReady)return;await notifierRequest('/api/reminders/'+encodeURIComponent(r.id),{method:'PATCH',body:JSON.stringify(toCloudData(r))})}
 async function cloudDelete(id){if(!cloudReady)return;await notifierRequest('/api/reminders/'+encodeURIComponent(id),{method:'DELETE'})}
 async function connectCloud(){
+ if(cloudConnecting)return;
+ cloudConnecting=true;
  cloudReady=false;
  try{
   if(!window.Appwrite)throw new Error('Appwrite SDK did not load. Check your internet connection and reload the app.');
@@ -119,7 +121,7 @@ async function connectCloud(){
   const detail=error&&error.message?error.message:'Please check the connection and try again.';
   setCloudStatus('Not connected: '+detail+' Your reminders remain saved on this device.');
   toast('Cloud sync could not connect');
- }
+ }finally{cloudConnecting=false}
 }
 $('#addBtn').onclick=openModal;$('#closeModal').onclick=closeModal;$('#cancelModal').onclick=closeModal;$('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal()});
 $('#reminderForm').addEventListener('submit',async e=>{e.preventDefault();const f=e.currentTarget;const existing=editingId?reminders.find(x=>x.id===editingId):null;const r={id:editingId||crypto.randomUUID(),title:f.elements.namedItem('title').value.trim(),description:f.elements.namedItem('description').value.trim(),date:f.elements.namedItem('date').value,time:f.elements.namedItem('time').value,status:existing?.status||'pending',source:existing?.source||'manual',timezone:'Africa/Lagos'};if(existing)Object.assign(existing,r);else reminders.push(r);save();closeModal();f.reset();editingId=null;view=r.status==='completed'?'completed':r.date===localDate()?'today':'upcoming';render();if(cloudReady){try{if(existing)await cloudUpdate(r);else await cloudCreate(r);toast(existing?'Reminder updated and synced':'Reminder saved and synced')}catch(err){console.error(err);toast('Saved here, but cloud sync failed')}}else toast(existing?'Reminder updated on this device':'Reminder saved on this device')});
@@ -148,4 +150,4 @@ document.addEventListener('pointerdown',e=>{
  if(sidebar.classList.contains('open')&&!sidebar.contains(e.target)&&!menu.contains(e.target))setSidebarOpen(false);
 },true);$('#dateLabel').textContent=new Date().toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'});const hour=new Date().getHours();$('#greeting').textContent=hour<12?'GOOD MORNING':hour<17?'GOOD AFTERNOON':'GOOD EVENING';
 if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js',{scope:'./'}).catch(()=>{}));
-importChatGPTReminderFromUrl();render();connectCloud();
+importChatGPTReminderFromUrl();render();connectCloud();window.addEventListener('online',()=>connectCloud());
