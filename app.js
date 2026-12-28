@@ -12,8 +12,8 @@ const saveDeleted=()=>localStorage.setItem(DELETED_STORE,JSON.stringify(deletedI
 let editingId=null;
 let view='today';
 let account=null,currentUser=null,cloudReady=false,cloudConnecting=false;
-const fmtDate=d=>new Date(d).toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'});
-const localDate=()=>{const d=new Date();return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,10)};
+const fmtDate=d=>new Date(d+'T12:00:00Z').toLocaleDateString(undefined,{timeZone:'Africa/Lagos',weekday:'short',month:'short',day:'numeric'});
+const localDate=()=>{const p=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Lagos',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).map(x=>[x.type,x.value]));return p.year+'-'+p.month+'-'+p.day};
 const save=()=>localStorage.setItem(STORE,JSON.stringify(reminders));
 function toast(t){const el=$('#toast');el.textContent=t;el.classList.add('show');setTimeout(()=>el.classList.remove('show'),2300)}
 function setCloudStatus(t){const el=$('#cloudStatus');if(el)el.textContent=t}
@@ -195,6 +195,6 @@ document.addEventListener('pointerdown',e=>{
  const sidebar=$('#sidebar');
  const menu=$('#menuBtn');
  if(sidebar.classList.contains('open')&&!sidebar.contains(e.target)&&!menu.contains(e.target))setSidebarOpen(false);
-},true);$('#dateLabel').textContent=new Date().toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'});const hour=new Date().getHours();$('#greeting').textContent=hour<12?'GOOD MORNING':hour<17?'GOOD AFTERNOON':'GOOD EVENING';
+},true);$('#dateLabel').textContent=new Date().toLocaleDateString(undefined,{timeZone:'Africa/Lagos',month:'short',day:'numeric',year:'numeric'});const hour=Number(new Intl.DateTimeFormat('en-GB',{timeZone:'Africa/Lagos',hour:'2-digit',hourCycle:'h23'}).format(new Date()));$('#greeting').textContent=hour<12?'GOOD MORNING':hour<17?'GOOD AFTERNOON':'GOOD EVENING';
 if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js',{scope:'./'}).catch(()=>{}));
 importChatGPTReminderFromUrl();render();connectCloud();window.addEventListener('online',()=>connectCloud());
