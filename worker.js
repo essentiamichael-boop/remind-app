@@ -58,19 +58,30 @@ async function hkdf(ikm, salt, info, length) {
   const key = await crypto.subtle.importKey('raw', ikm, 'HKDF', false, ['deriveBits']);
   return new Uint8Array(await crypto.subtle.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt, info }, key, length * 8));
 }
-async function vapidToken(audience, env) {
+async function getVapidKeys(env) {
+  let row = await env.DB.prepare('SELECT public_key,private_key FROM vapid_keys WHERE id=1').first();
+  if (row) return row;
+  const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+  const publicKey = base64url(new Uint8Array(await crypto.subtle.exportKey('raw', pair.publicKey)));
+  const privateKey = base64url(new Uint8Array(await crypto.subtle.exportKey('pkcs8', pair.privateKey)));
+  await env.DB.prepare('INSERT OR IGNORE INTO vapid_keys (id,public_key,private_key) VALUES (1,?,?)').bind(publicKey,privateKey).run();
+  row = await env.DB.prepare('SELECT public_key,private_key FROM vapid_keys WHERE id=1').first();
+  return row;
+}
+async function vapidToken(audience, keys, env) {
   const now = Math.floor(Date.now() / 1000);
   const header = base64url(bytes(JSON.stringify({ typ: 'JWT', alg: 'ES256' })));
   const claims = base64url(bytes(JSON.stringify({ aud: audience, exp: now + 12 * 60 * 60, sub: env.VAPID_SUBJECT || 'https://essentiamichael-boop.github.io/remind-app/' })));
   const input = header + '.' + claims;
-  const privateKey = await crypto.subtle.importKey('pkcs8', decode64url(env.VAPID_PRIVATE_KEY), { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
+  const privateKey = await crypto.subtle.importKey('pkcs8', decode64url(keys.private_key), { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
   const signature = new Uint8Array(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, privateKey, bytes(input)));
   return input + '.' + base64url(signature);
 }
 async function sendWebPush(subscription, payload, env) {
   const endpoint = new URL(subscription.endpoint);
   const audience = endpoint.protocol + '//' + endpoint.host;
-  const token = await vapidToken(audience, env);
+  const keys = await getVapidKeys(env);
+  const token = await vapidToken(audience, keys, env);
   const userPublic = decode64url(subscription.p256dh);
   const authSecret = decode64url(subscription.auth);
   const ephemeral = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
@@ -88,7 +99,7 @@ async function sendWebPush(subscription, payload, env) {
   return fetch(subscription.endpoint, {
     method: 'POST',
     headers: {
-      'Authorization': 'vapid t=' + token + ', k=' + env.VAPID_PUBLIC_KEY,
+      'Authorization': 'vapid t=' + token + ', k=' + keys.public_key,
       'Content-Encoding': 'aes128gcm',
       'Content-Type': 'application/octet-stream',
       'TTL': '86400',
@@ -182,7 +193,7 @@ export default {
     if (request.method === 'OPTIONS') return response({ ok: true }, 200);
     const url = new URL(request.url);
     if (request.method === 'GET' && url.pathname === '/health') return response({ ok: true, service: 'remind-notifier', version: 1 });
-    if (request.method === 'GET' && url.pathname === '/api/push/public-key') return response({ publicKey: env.VAPID_PUBLIC_KEY });
+    if (request.method === 'GET' && url.pathname === '/api/push/public-key') { const keys = await getVapidKeys(env); return response({ publicKey: keys.public_key }); }
     if (request.method === 'POST' && url.pathname === '/api/push/subscribe') {
       const ownerId = await authenticate(request);
       if (!ownerId) return response({ error: 'Your app session has expired. Reopen the app and try again.' }, 401);
