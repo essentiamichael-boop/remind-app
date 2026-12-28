@@ -9,7 +9,7 @@ function response(data, status, origin) {
       'Content-Type': 'application/json; charset=utf-8',
       'Cache-Control': 'no-store',
       'Access-Control-Allow-Origin': origin || ALLOWED_ORIGIN,
-      'Access-Control-Allow-Methods': 'GET,POST,DELETE,OPTIONS',
+      'Access-Control-Allow-Methods': 'GET,POST,PATCH,DELETE,OPTIONS',
       'Access-Control-Allow-Headers': 'Content-Type,Authorization',
       'Vary': 'Origin'
     }
@@ -107,6 +107,34 @@ async function sendWebPush(subscription, payload, env) {
     },
     body
   });
+}
+async function getReminders(env,ownerId) {
+  const result = await env.DB.prepare(
+    'SELECT id,title,description,scheduled_at,timezone,status,source FROM reminders WHERE owner_id=? ORDER BY scheduled_at'
+  ).bind(ownerId).all();
+  return response({ reminders: result.results || [] });
+}
+async function writeReminder(request,env,ownerId,idFromPath) {
+  const r = await request.json();
+  const id = idFromPath || r.id;
+  if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,36}$/.test(id)) return response({ error: 'Invalid reminder ID.' },400);
+  if (typeof r.title !== 'string' || !r.title.trim() || r.title.length > 150) return response({ error: 'A reminder title of up to 150 characters is required.' },400);
+  const scheduled = new Date(r.scheduled_at);
+  if (Number.isNaN(scheduled.getTime())) return response({ error: 'A valid scheduled date and time is required.' },400);
+  const status = ['pending','completed','cancelled'].includes(r.status) ? r.status : 'pending';
+  const source = r.source === 'chatgpt' ? 'chatgpt' : 'manual';
+  await env.DB.prepare(
+    'INSERT INTO reminders (id,owner_id,title,description,scheduled_at,timezone,status,source) VALUES (?,?,?,?,?,?,?,?) ' +
+    'ON CONFLICT(owner_id,id) DO UPDATE SET title=excluded.title,description=excluded.description,' +
+    'notified_at=CASE WHEN reminders.scheduled_at=excluded.scheduled_at AND reminders.status=excluded.status THEN reminders.notified_at ELSE NULL END,' +
+    'scheduled_at=excluded.scheduled_at,timezone=excluded.timezone,status=excluded.status,source=excluded.source,updated_at=CURRENT_TIMESTAMP'
+  ).bind(id,ownerId,r.title.trim(),String(r.description||'').slice(0,2000),scheduled.toISOString(),'Africa/Lagos',status,source).run();
+  return response({ ok:true,id });
+}
+async function deleteReminder(env,ownerId,id) {
+  await env.DB.prepare('DELETE FROM reminders WHERE owner_id=? AND id=?').bind(ownerId,id).run();
+  await env.DB.prepare('DELETE FROM push_deliveries WHERE owner_id=? AND reminder_id=?').bind(ownerId,id).run();
+  return response({ ok:true });
 }
 async function syncReminders(request, env, ownerId) {
   const body = await request.json();
@@ -209,6 +237,19 @@ export default {
       if (typeof body.endpoint !== 'string') return response({ error: 'Subscription endpoint is required.' }, 400);
       await env.DB.prepare('DELETE FROM push_subscriptions WHERE owner_id=? AND endpoint=?').bind(ownerId,body.endpoint).run();
       return response({ ok: true });
+    }
+    if (url.pathname === '/api/reminders') {
+      const ownerId = await authenticate(request);
+      if (!ownerId) return response({ error: 'Your app session has expired. Reopen the app and try again.' }, 401);
+      if (request.method === 'GET') return getReminders(env,ownerId);
+      if (request.method === 'POST') return writeReminder(request,env,ownerId,null);
+    }
+    if (url.pathname.startsWith('/api/reminders/')) {
+      const ownerId = await authenticate(request);
+      if (!ownerId) return response({ error: 'Your app session has expired. Reopen the app and try again.' }, 401);
+      const id = decodeURIComponent(url.pathname.slice('/api/reminders/'.length));
+      if (request.method === 'PATCH') return writeReminder(request,env,ownerId,id);
+      if (request.method === 'DELETE') return deleteReminder(env,ownerId,id);
     }
     if (request.method === 'POST' && url.pathname === '/api/reminders/sync') {
       const ownerId = await authenticate(request);
