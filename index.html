@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#111827"><meta name="description" content="A calm, personal space for your reminders.">
+<link rel="manifest" href="/manifest.json"><link rel="stylesheet" href="/styles.css">
+<title>Remind — Your day, in focus</title>
+</head>
+<body>
+<div class="app-shell">
+<aside class="sidebar" id="sidebar">
+<a class="brand" href="#"><span class="brand-mark">R</span><span>remind<span class="brand-dot">.</span></span></a>
+<div class="side-label">WORKSPACE</div>
+<nav class="nav">
+<button class="nav-item active" data-view="today"><span>◷</span> Today</button>
+<button class="nav-item" data-view="upcoming"><span>▦</span> Upcoming</button>
+<button class="nav-item" data-view="completed"><span>✓</span> Completed</button>
+</nav>
+<div class="sidebar-bottom"><div class="profile-mini"><div class="avatar">M</div><div><strong>My reminders</strong><small>Personal workspace</small></div></div><button class="nav-item" data-view="settings"><span>⚙</span> Settings</button></div>
+</aside>
+<main class="main">
+<header class="topbar"><button class="mobile-menu" id="menuBtn" aria-label="Open menu">☰</button><div class="breadcrumb">Workspace <span>/</span> <b id="crumb">Today</b></div><div class="top-actions"><span class="date-pill" id="dateLabel"></span><button class="theme-btn" id="themeBtn" aria-label="Toggle theme">☼</button><button class="primary-btn" id="addBtn">＋ New reminder</button></div></header>
+<section class="content">
+<div class="welcome-row"><div><p class="eyebrow" id="greeting">YOUR PERSONAL SPACE</p><h1 id="pageTitle">Good day. <span>Let's stay on track.</span></h1><p class="subhead">A little clarity goes a long way. Here's what's on your mind.</p></div><div class="welcome-orb">✦</div></div>
+<div class="stats-grid">
+<article class="stat-card"><div class="stat-top"><span>Due today</span><span class="stat-icon purple">◷</span></div><strong id="todayCount">0</strong><small>Reminders scheduled for today</small></article>
+<article class="stat-card"><div class="stat-top"><span>Coming up</span><span class="stat-icon blue">↗</span></div><strong id="upcomingCount">0</strong><small>Waiting around the corner</small></article>
+<article class="stat-card"><div class="stat-top"><span>Completed</span><span class="stat-icon green">✓</span></div><strong id="completedCount">0</strong><small>Good work. Keep it going.</small></article>
+</div>
+<div class="section-heading"><div><p class="eyebrow">YOUR SCHEDULE</p><h2 id="listTitle">Today's reminders</h2></div><button class="text-btn" id="viewAllBtn">View upcoming →</button></div>
+<div class="reminder-list" id="reminderList"></div>
+<div class="settings-panel hidden" id="settingsPanel"><div class="section-heading"><div><p class="eyebrow">PREFERENCES</p><h2>Settings</h2></div></div><div class="setting-row"><div><strong>Appearance</strong><p>Choose a comfortable theme.</p></div><button class="secondary-btn" id="settingsTheme">Toggle light / dark</button></div><div class="setting-row"><div><strong>Notifications</strong><p>Allow browser notifications for reminders on this device.</p></div><button class="secondary-btn" id="notifyBtn">Enable notifications</button></div><div class="setting-row"><div><strong>Time zone</strong><p>All reminder times use West Africa Time.</p></div><span class="timezone">Africa/Lagos</span></div><div class="setting-row"><div><strong>Cloud sync</strong><p id="cloudStatus">Not connected yet. Your reminders are currently stored on this device.</p></div><span class="status-chip">Setup pending</span></div></div>
+</section>
+</main>
+</div>
+<div class="modal-backdrop hidden" id="modal"><form class="modal" id="reminderForm"><div class="modal-head"><div><p class="eyebrow">MAKE IT HAPPEN</p><h2>New reminder</h2></div><button type="button" class="close-btn" id="closeModal">×</button></div><label>What do you need to remember?<input name="title" required maxlength="100" placeholder="e.g. Call the electrician"></label><label>Notes <textarea name="description" rows="3" placeholder="Add a little detail (optional)"></textarea></label><div class="form-grid"><label>Date<input type="date" name="date" required></label><label>Time<input type="time" name="time" required></label></div><div class="modal-actions"><button type="button" class="secondary-btn" id="cancelModal">Cancel</button><button class="primary-btn" type="submit">Save reminder</button></div></form></div>
+<div class="toast" id="toast" role="status"></div>
+<script src="/app.js"></script>
+</body></html>
