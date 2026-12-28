@@ -42,6 +42,7 @@ function openModal(reminder=null){editingId=reminder?reminder.id:null;const moda
 function closeModal(){$('#modal').classList.add('hidden')}
 async function notifierRequest(path,options={}){
  const token=await account.createJWT({duration:3600});
+ if(!token||!token.jwt)throw new Error('Could not create a secure cloud session. Reopen the app and try again.');
  const headers={...(options.headers||{}),Authorization:'Bearer '+token.jwt,'Content-Type':'application/json'};
  const res=await fetch(NOTIFIER_API+path,{...options,headers});
  let data={};try{data=await res.json()}catch(error){}
