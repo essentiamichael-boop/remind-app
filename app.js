@@ -64,6 +64,7 @@ $('#viewAllBtn').onclick=()=>{view='upcoming';render()};
 function toggleTheme(){document.body.classList.toggle('dark');localStorage.setItem('remind-theme',document.body.classList.contains('dark')?'dark':'light')}
 $('#themeBtn').onclick=toggleTheme;$('#settingsTheme').onclick=toggleTheme;if(localStorage.getItem('remind-theme')==='dark')document.body.classList.add('dark');
 $('#notifyBtn').onclick=async()=>{if(!('Notification'in window)){toast('Notifications are not supported in this browser');return}const p=await Notification.requestPermission();toast(p==='granted'?'Notifications allowed on this device':'Notification permission not granted')};
-$('#menuBtn').onclick=()=>$('#sidebar').classList.toggle('open');$('#dateLabel').textContent=new Date().toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'});const hour=new Date().getHours();$('#greeting').textContent=hour<12?'GOOD MORNING':hour<17?'GOOD AFTERNOON':'GOOD EVENING';
+$('#menuBtn').onclick=()=>$('#sidebar').classList.toggle('open');
+document.addEventListener('click',e=>{const sidebar=$('#sidebar');const menu=$('#menuBtn');if(sidebar.classList.contains('open')&&!sidebar.contains(e.target)&&!menu.contains(e.target))sidebar.classList.remove('open')});$('#dateLabel').textContent=new Date().toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'});const hour=new Date().getHours();$('#greeting').textContent=hour<12?'GOOD MORNING':hour<17?'GOOD AFTERNOON':'GOOD EVENING';
 if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js',{scope:'./'}).catch(()=>{}));
 render();connectCloud();
