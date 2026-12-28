@@ -223,7 +223,7 @@ export default {
     if (request.method === 'POST' && url.pathname === '/api/push/test') {
       const ownerId = await authenticate(request);
       if (!ownerId) return response({ error: 'Your app session has expired.' }, 401);
-      const subs = await env.DB.prepare('SELECT id,endpoint,p256dh,auth FROM push_subscriptions WHERE owner_id=? LIMIT 5').bind(ownerId).all();
+      const subs = await env.DB.prepare('SELECT id,endpoint,p256dh,auth FROM push_subscriptions WHERE owner_id=? LIMIT 1').bind(ownerId).all();
       let sent = 0;
       for (const sub of subs.results || []) {
         const result = await sendWebPush(sub,{title:'Remind is ready',body:'Your notification setup is working on this device.',url:'https://essentiamichael-boop.github.io/remind-app/',tag:'remind-test'},env);
