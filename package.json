@@ -1,0 +1,8 @@
+{
+  "name": "remind-app",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "build": "node -e \"const fs=require('fs');fs.mkdirSync('dist',{recursive:true});for(const f of ['index.html','app.js','styles.css','manifest.json','sw.js'])fs.copyFileSync(f,'dist/'+f)\""
+  }
+}
