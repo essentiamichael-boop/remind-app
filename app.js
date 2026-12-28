@@ -33,7 +33,12 @@ async function connectCloud(){
   if(!window.Appwrite)throw new Error('Appwrite SDK did not load. Check your internet connection and reload the app.');
   const client=new Appwrite.Client().setEndpoint(APPWRITE_ENDPOINT).setProject(APPWRITE_PROJECT);
   account=new Appwrite.Account(client);tablesDB=new Appwrite.TablesDB(client);
-  try{currentUser=await account.get()}catch(e){await account.createAnonymousSession();currentUser=await account.get()}
+  try{currentUser=await account.get()}catch(e){
+   const unauthenticated=e?.code===401||e?.type==='user_unauthorized';
+   if(!unauthenticated)throw e;
+   await account.createAnonymousSession();
+   currentUser=await account.get();
+  }
   cloudReady=true;
   setCloudStatus('Connected to Appwrite. Checking your private reminders…');
   let response=await tablesDB.listRows({databaseId:DATABASE_ID,tableId:TABLE_ID,queries:[Appwrite.Query.equal('owner_id',currentUser.$id),Appwrite.Query.orderAsc('scheduled_at'),Appwrite.Query.limit(500)]});
