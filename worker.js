@@ -149,9 +149,11 @@ async function subscribe(request, env, ownerId) {
 }
 async function scheduledDispatch(env) {
   const now = new Date().toISOString();
+  const staleBefore = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+  await env.DB.prepare("UPDATE reminders SET notified_at=? WHERE status='pending' AND notified_at IS NULL AND scheduled_at<?").bind(now,staleBefore).run();
   const due = await env.DB.prepare(
-    "SELECT id,owner_id,title,description,scheduled_at FROM reminders WHERE status='pending' AND notified_at IS NULL AND scheduled_at<=? ORDER BY scheduled_at LIMIT 1"
-  ).bind(now).all();
+    "SELECT id,owner_id,title,description,scheduled_at FROM reminders WHERE status='pending' AND notified_at IS NULL AND scheduled_at<=? AND scheduled_at>=? ORDER BY scheduled_at LIMIT 1"
+  ).bind(now,staleBefore).all();
   for (const reminder of due.results || []) {
     const next = await env.DB.prepare(
       'SELECT id,endpoint,p256dh,auth FROM push_subscriptions WHERE owner_id=? AND id NOT IN (SELECT subscription_id FROM push_deliveries WHERE owner_id=? AND reminder_id=?) LIMIT 1'
