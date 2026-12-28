@@ -4,6 +4,7 @@ const APPWRITE_ENDPOINT='https://fra.cloud.appwrite.io/v1';
 const APPWRITE_PROJECT='6b32d0b600369c7329a9';
 const DATABASE_ID='reminder_db';
 const TABLE_ID='reminders';
+const NOTIFIER_API='https://remind-notifier.essentiamichael.workers.dev';
 let reminders=[];
 try{const stored=JSON.parse(localStorage.getItem(STORE)||'[]');reminders=Array.isArray(stored)?stored:[]}catch(error){console.warn('Local reminder data could not be read',error)}
 let editingId=null;
@@ -36,6 +37,41 @@ function importChatGPTReminderFromUrl(){
 function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function openModal(reminder=null){editingId=reminder?reminder.id:null;const modal=$('#modal');const f=$('#reminderForm');modal.querySelector('.modal-head h2').textContent=editingId?'Edit reminder':'New reminder';f.querySelector('button[type="submit"]').textContent=editingId?'Save changes':'Save reminder';modal.classList.remove('hidden');f.elements.namedItem('title').value=reminder?.title||'';f.elements.namedItem('description').value=reminder?.description||'';f.elements.namedItem('date').value=reminder?.date||localDate();f.elements.namedItem('time').value=reminder?.time||'09:00';f.elements.namedItem('title').focus()}
 function closeModal(){$('#modal').classList.add('hidden')}
+async function notifierRequest(path,options={}){
+ const token=await account.createJWT({duration:3600});
+ const headers={...(options.headers||{}),Authorization:'Bearer '+token.jwt,'Content-Type':'application/json'};
+ const res=await fetch(NOTIFIER_API+path,{...options,headers});
+ let data={};try{data=await res.json()}catch(error){}
+ if(!res.ok)throw new Error(data.error||'Notification service request failed ('+res.status+').');
+ return data;
+}
+async function syncNotificationMirror(){
+ if(!cloudReady||!account)return;
+ const rows=reminders.map(r=>({id:r.id,title:r.title,description:r.description||'',scheduled_at:lagosDateTimeToIso(r.date,r.time),status:r.status||'pending',source:r.source||'manual'}));
+ await notifierRequest('/api/reminders/sync',{method:'POST',body:JSON.stringify({reminders:rows})});
+}
+function base64UrlToBytes(value){
+ const normalized=value.replace(/-/g,'+').replace(/_/g,'/');
+ const raw=atob(normalized+'='.repeat((4-normalized.length%4)%4));
+ return Uint8Array.from(raw,c=>c.charCodeAt(0));
+}
+async function enablePushNotifications(){
+ if(!('Notification'in window)||!('serviceWorker'in navigator)||!('PushManager'in window))throw new Error('This browser does not support background push notifications. Try installing the app in Chrome.');
+ let permission=Notification.permission;
+ if(permission!=='granted')permission=await Notification.requestPermission();
+ if(permission!=='granted')throw new Error('Notification permission was not granted.');
+ const registration=await navigator.serviceWorker.ready;
+ const keyResponse=await fetch(NOTIFIER_API+'/api/push/public-key',{cache:'no-store'});
+ if(!keyResponse.ok)throw new Error('Could not load the notification service key.');
+ const keyData=await keyResponse.json();
+ if(!keyData.publicKey)throw new Error('Notification service is not configured yet.');
+ let subscription=await registration.pushManager.getSubscription();
+ if(!subscription)subscription=await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:base64UrlToBytes(keyData.publicKey)});
+ await notifierRequest('/api/push/subscribe',{method:'POST',body:JSON.stringify(subscription.toJSON())});
+ const test=await notifierRequest('/api/push/test',{method:'POST',body:'{}'});
+ if(!test.sent)throw new Error('The device subscription was saved, but the test notification could not be delivered.');
+ return true;
+}
 function rowPermissions(){const role=Appwrite.Role.user(currentUser.$id);return [Appwrite.Permission.read(role),Appwrite.Permission.update(role),Appwrite.Permission.delete(role)]}
 function lagosDateTimeToIso(date,time){const [y,m,d]=date.split('-').map(Number);const [h,min]=time.split(':').map(Number);return new Date(Date.UTC(y,m-1,d,h-1,min,0)).toISOString()}
 function lagosParts(iso){const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Lagos',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date(iso));const p=Object.fromEntries(parts.map(x=>[x.type,x.value]));return {date:p.year+'-'+p.month+'-'+p.day,time:p.hour+':'+p.minute}}
@@ -72,7 +108,7 @@ async function connectCloud(){
   reminders=cloudRows.map(fromCloudRow);
   const syncedIds=new Set(reminders.map(r=>r.id));
   for(const r of failed){if(!syncedIds.has(r.id))reminders.push(r)}
-  save();setCloudStatus('Connected. Your reminders are syncing privately to Appwrite on this device.');render();
+  save();setCloudStatus('Connected. Your reminders are syncing privately to Appwrite on this device.');render();syncNotificationMirror().catch(error=>console.warn('Notification schedule sync is pending',error));
  }catch(error){
   cloudReady=false;
   console.error('Cloud connection failed',error);
@@ -82,13 +118,13 @@ async function connectCloud(){
  }
 }
 $('#addBtn').onclick=openModal;$('#closeModal').onclick=closeModal;$('#cancelModal').onclick=closeModal;$('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal()});
-$('#reminderForm').addEventListener('submit',async e=>{e.preventDefault();const f=e.currentTarget;const existing=editingId?reminders.find(x=>x.id===editingId):null;const r={id:editingId||crypto.randomUUID(),title:f.elements.namedItem('title').value.trim(),description:f.elements.namedItem('description').value.trim(),date:f.elements.namedItem('date').value,time:f.elements.namedItem('time').value,status:existing?.status||'pending',source:existing?.source||'manual',timezone:'Africa/Lagos'};if(existing)Object.assign(existing,r);else reminders.push(r);save();closeModal();f.reset();editingId=null;view=r.status==='completed'?'completed':r.date===localDate()?'today':'upcoming';render();if(cloudReady){try{if(existing)await cloudUpdate(r);else await cloudCreate(r);toast(existing?'Reminder updated and synced':'Reminder saved and synced')}catch(err){console.error(err);toast('Saved here, but cloud sync failed')}}else toast(existing?'Reminder updated on this device':'Reminder saved on this device')});
-document.addEventListener('click',async e=>{const edit=e.target.closest('[data-edit]');if(edit){const r=reminders.find(x=>x.id===edit.dataset.edit);if(r)openModal(r)}const c=e.target.closest('[data-complete]');if(c){const r=reminders.find(x=>x.id===c.dataset.complete);if(r){r.status=r.status==='completed'?'pending':'completed';save();render();if(cloudReady){try{await cloudUpdate(r)}catch(err){console.error(err);toast('Update saved here; cloud sync failed')}}else toast('Reminder updated')}}const d=e.target.closest('[data-delete]');if(d){const id=d.dataset.delete;reminders=reminders.filter(x=>x.id!==id);save();render();if(cloudReady){try{await cloudDelete(id);toast('Reminder deleted')}catch(err){console.error(err);toast('Deleted here; cloud sync failed')}}else toast('Reminder deleted')}});
+$('#reminderForm').addEventListener('submit',async e=>{e.preventDefault();const f=e.currentTarget;const existing=editingId?reminders.find(x=>x.id===editingId):null;const r={id:editingId||crypto.randomUUID(),title:f.elements.namedItem('title').value.trim(),description:f.elements.namedItem('description').value.trim(),date:f.elements.namedItem('date').value,time:f.elements.namedItem('time').value,status:existing?.status||'pending',source:existing?.source||'manual',timezone:'Africa/Lagos'};if(existing)Object.assign(existing,r);else reminders.push(r);save();closeModal();f.reset();editingId=null;view=r.status==='completed'?'completed':r.date===localDate()?'today':'upcoming';render();if(cloudReady){try{if(existing)await cloudUpdate(r);else await cloudCreate(r);await syncNotificationMirror();toast(existing?'Reminder updated and synced':'Reminder saved and synced')}catch(err){console.error(err);toast('Saved here, but cloud sync failed')}}else toast(existing?'Reminder updated on this device':'Reminder saved on this device')});
+document.addEventListener('click',async e=>{const edit=e.target.closest('[data-edit]');if(edit){const r=reminders.find(x=>x.id===edit.dataset.edit);if(r)openModal(r)}const c=e.target.closest('[data-complete]');if(c){const r=reminders.find(x=>x.id===c.dataset.complete);if(r){r.status=r.status==='completed'?'pending':'completed';save();render();if(cloudReady){try{await cloudUpdate(r);await syncNotificationMirror()}catch(err){console.error(err);toast('Update saved here; cloud sync failed')}}else toast('Reminder updated')}}const d=e.target.closest('[data-delete]');if(d){const id=d.dataset.delete;reminders=reminders.filter(x=>x.id!==id);save();render();if(cloudReady){try{await cloudDelete(id);await syncNotificationMirror();toast('Reminder deleted')}catch(err){console.error(err);toast('Deleted here; cloud sync failed')}}else toast('Reminder deleted')}});
 document.querySelectorAll('.nav-item[data-view]').forEach(b=>b.addEventListener('click',()=>{view=b.dataset.view;render();setSidebarOpen(false)}));
 $('#viewAllBtn').onclick=()=>{view='upcoming';render()};
 function toggleTheme(){document.body.classList.toggle('dark');localStorage.setItem('remind-theme',document.body.classList.contains('dark')?'dark':'light')}
 $('#themeBtn').onclick=toggleTheme;$('#settingsTheme').onclick=toggleTheme;if(localStorage.getItem('remind-theme')==='dark')document.body.classList.add('dark');
-$('#notifyBtn').onclick=async()=>{if(!('Notification'in window)){toast('Notifications are not supported in this browser');return}const p=await Notification.requestPermission();toast(p==='granted'?'Notifications allowed on this device':'Notification permission not granted')};
+$('#notifyBtn').onclick=async()=>{const btn=$('#notifyBtn');btn.disabled=true;btn.textContent='Setting up…';try{await enablePushNotifications();toast('Background notifications are enabled. A test alert was sent.');btn.textContent='Notifications enabled'}catch(error){console.error('Push setup failed',error);toast(error.message||'Could not enable notifications');btn.textContent='Enable notifications'}finally{btn.disabled=false}};
 const sidebarOverlay=document.createElement('button');
 sidebarOverlay.type='button';
 sidebarOverlay.className='sidebar-overlay';
