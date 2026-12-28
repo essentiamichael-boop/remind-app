@@ -64,7 +64,22 @@ $('#viewAllBtn').onclick=()=>{view='upcoming';render()};
 function toggleTheme(){document.body.classList.toggle('dark');localStorage.setItem('remind-theme',document.body.classList.contains('dark')?'dark':'light')}
 $('#themeBtn').onclick=toggleTheme;$('#settingsTheme').onclick=toggleTheme;if(localStorage.getItem('remind-theme')==='dark')document.body.classList.add('dark');
 $('#notifyBtn').onclick=async()=>{if(!('Notification'in window)){toast('Notifications are not supported in this browser');return}const p=await Notification.requestPermission();toast(p==='granted'?'Notifications allowed on this device':'Notification permission not granted')};
-$('#menuBtn').onclick=()=>$('#sidebar').classList.toggle('open');
-document.addEventListener('click',e=>{const sidebar=$('#sidebar');const menu=$('#menuBtn');if(sidebar.classList.contains('open')&&!sidebar.contains(e.target)&&!menu.contains(e.target))sidebar.classList.remove('open')});$('#dateLabel').textContent=new Date().toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'});const hour=new Date().getHours();$('#greeting').textContent=hour<12?'GOOD MORNING':hour<17?'GOOD AFTERNOON':'GOOD EVENING';
+const sidebarOverlay=document.createElement('button');
+sidebarOverlay.type='button';
+sidebarOverlay.className='sidebar-overlay';
+sidebarOverlay.setAttribute('aria-label','Close navigation menu');
+document.body.append(sidebarOverlay);
+function setSidebarOpen(open){
+ const sidebar=$('#sidebar');
+ sidebar.classList.toggle('open',open);
+ sidebarOverlay.classList.toggle('show',open);
+}
+$('#menuBtn').onclick=()=>setSidebarOpen(!$('#sidebar').classList.contains('open'));
+sidebarOverlay.addEventListener('click',()=>setSidebarOpen(false));
+document.addEventListener('pointerdown',e=>{
+ const sidebar=$('#sidebar');
+ const menu=$('#menuBtn');
+ if(sidebar.classList.contains('open')&&!sidebar.contains(e.target)&&!menu.contains(e.target))setSidebarOpen(false);
+},true);$('#dateLabel').textContent=new Date().toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'});const hour=new Date().getHours();$('#greeting').textContent=hour<12?'GOOD MORNING':hour<17?'GOOD AFTERNOON':'GOOD EVENING';
 if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js',{scope:'./'}).catch(()=>{}));
 render();connectCloud();
