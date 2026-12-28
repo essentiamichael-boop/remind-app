@@ -136,40 +136,7 @@ async function deleteReminder(env,ownerId,id) {
   await env.DB.prepare('DELETE FROM push_deliveries WHERE owner_id=? AND reminder_id=?').bind(ownerId,id).run();
   return response({ ok:true });
 }
-async function syncReminders(request, env, ownerId) {
-  const body = await request.json();
-  if (!Array.isArray(body.reminders) || body.reminders.length > 500) return response({ error: 'Send an array of up to 500 reminders.' }, 400);
-  const rows = [];
-  const seen = new Set();
-  for (const r of body.reminders) {
-    if (!r || typeof r.id !== 'string' || !/^[A-Za-z0-9_-]{1,36}$/.test(r.id) || seen.has(r.id)) continue;
-    if (typeof r.title !== 'string' || !r.title.trim() || r.title.length > 150) continue;
-    if (!['pending', 'completed', 'cancelled'].includes(r.status)) continue;
-    const scheduled = new Date(r.scheduled_at);
-    if (Number.isNaN(scheduled.getTime())) continue;
-    seen.add(r.id);
-    rows.push({
-      id: r.id, owner_id: ownerId, title: r.title.trim(), description: String(r.description || '').slice(0, 2000),
-      scheduled_at: scheduled.toISOString(), timezone: 'Africa/Lagos', status: r.status,
-      source: r.source === 'chatgpt' ? 'chatgpt' : 'manual'
-    });
-  }
-  const statements = rows.map(r => env.DB.prepare(
-    "INSERT INTO reminders (id,owner_id,title,description,scheduled_at,timezone,status,source) VALUES (?,?,?,?,?,?,?,?) " +
-    "ON CONFLICT(owner_id,id) DO UPDATE SET title=excluded.title,description=excluded.description," +
-    "notified_at=CASE WHEN reminders.scheduled_at=excluded.scheduled_at AND reminders.status=excluded.status THEN reminders.notified_at ELSE NULL END," +
-    "scheduled_at=excluded.scheduled_at,timezone=excluded.timezone,status=excluded.status,source=excluded.source,updated_at=CURRENT_TIMESTAMP"
-  ).bind(r.id,r.owner_id,r.title,r.description,r.scheduled_at,r.timezone,r.status,r.source));
-  if (statements.length) await env.DB.batch(statements);
-  const existing = await env.DB.prepare('SELECT id FROM reminders WHERE owner_id=?').bind(ownerId).all();
-  const stale = (existing.results || []).map(r => r.id).filter(id => !seen.has(id));
-  if (stale.length) {
-    const placeholders = stale.map(() => '?').join(',');
-    await env.DB.prepare('DELETE FROM reminders WHERE owner_id=? AND id IN (' + placeholders + ')').bind(ownerId,...stale).run();
-    await env.DB.prepare('DELETE FROM push_deliveries WHERE owner_id=? AND reminder_id IN (' + placeholders + ')').bind(ownerId,...stale).run();
-  }
-  return response({ ok: true, synced: rows.length, removed: stale.length });
-}
+
 async function subscribe(request, env, ownerId) {
   const sub = await request.json();
   if (!sub || typeof sub.endpoint !== 'string' || !sub.endpoint.startsWith('https://') || !sub.keys || !sub.keys.p256dh || !sub.keys.auth) return response({ error: 'Invalid push subscription.' }, 400);
@@ -250,11 +217,6 @@ export default {
       const id = decodeURIComponent(url.pathname.slice('/api/reminders/'.length));
       if (request.method === 'PATCH') return writeReminder(request,env,ownerId,id);
       if (request.method === 'DELETE') return deleteReminder(env,ownerId,id);
-    }
-    if (request.method === 'POST' && url.pathname === '/api/reminders/sync') {
-      const ownerId = await authenticate(request);
-      if (!ownerId) return response({ error: 'Your app session has expired. Reopen the app and try again.' }, 401);
-      return syncReminders(request,env,ownerId);
     }
     if (request.method === 'POST' && url.pathname === '/api/push/test') {
       const ownerId = await authenticate(request);
