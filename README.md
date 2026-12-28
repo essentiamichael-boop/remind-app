@@ -31,7 +31,8 @@ The frontend is served from the repository root through GitHub Pages. The netlif
 
 - GitHub Pages for the static PWA.
 - Appwrite free tier for anonymous identity and reminder storage.
-- Cloudflare Workers/Cron Triggers for a secure API and scheduled push dispatch, subject to current free-plan quotas.
+- Cloudflare Worker `remind-notifier` plus a D1 notification database for a secure API, push-subscription storage, and scheduled delivery.
+- The Worker checks due reminders every minute. Delivery is therefore near-time, not guaranteed to the exact second; browser/OS push support and connectivity still apply.
 - Web Push for background notifications on supported browsers/devices.
 
 Never place Appwrite API keys, VAPID private keys, or other server secrets in browser JavaScript or the public repository.
@@ -39,3 +40,9 @@ Never place Appwrite API keys, VAPID private keys, or other server secrets in br
 ## ChatGPT reminder link format
 
 Use the app URL with `addReminder=1`, plus URL-encoded `title`, `date` (`YYYY-MM-DD`), `time` (`HH:MM`), and optional `description` parameters. The app validates the fields, clears the query from the browser address bar, creates the reminder with source `chatgpt`, and then syncs it through the signed-in anonymous Appwrite session. ChatGPT must use the Africa/Lagos time zone when resolving relative dates and times.
+
+## Notification service
+
+The `worker.js` service is deployed as `remind-notifier.essentiamichael.workers.dev` and runs a one-minute Cron Trigger. It validates short-lived Appwrite JWTs before accepting reminder mirrors or push subscriptions. The D1 database stores only the notification mirror, push subscription endpoints/keys, delivery deduplication records, and the VAPID key pair generated server-side. The VAPID private key is never sent to the browser or committed to this repository. The worker sends one device delivery at a time per minute to stay within the Workers Free CPU budget.
+
+The app's **Enable notifications** control requests permission, registers the browser's Web Push subscription, and sends a test alert. Background delivery depends on the browser/device supporting Web Push. On iPhone/iPad, the app generally needs to be installed to the Home Screen and notification permission granted. Power-saving modes, revoked permission, offline devices, and browser restrictions can delay or prevent delivery.
