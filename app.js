@@ -55,6 +55,14 @@ function base64UrlToBytes(value){
  const raw=atob(normalized+'='.repeat((4-normalized.length%4)%4));
  return Uint8Array.from(raw,c=>c.charCodeAt(0));
 }
+async function syncExistingPushSubscription(){
+ if(!('Notification'in window)||Notification.permission!=='granted'||!('serviceWorker'in navigator))return;
+ const registration=await navigator.serviceWorker.ready;
+ const subscription=await registration.pushManager.getSubscription();
+ if(!subscription)return;
+ await notifierRequest('/api/push/subscribe',{method:'POST',body:JSON.stringify(subscription.toJSON())});
+ const button=$('#notifyBtn');if(button)button.textContent='Notifications enabled';
+}
 async function enablePushNotifications(){
  if(!('Notification'in window)||!('serviceWorker'in navigator)||!('PushManager'in window))throw new Error('This browser does not support background push notifications. Try installing the app in Chrome.');
  let permission=Notification.permission;
@@ -108,7 +116,7 @@ async function connectCloud(){
   reminders=cloudRows.map(fromCloudRow);
   const syncedIds=new Set(reminders.map(r=>r.id));
   for(const r of failed){if(!syncedIds.has(r.id))reminders.push(r)}
-  save();setCloudStatus('Connected. Your reminders are syncing privately to Appwrite on this device.');render();syncNotificationMirror().catch(error=>console.warn('Notification schedule sync is pending',error));
+  save();setCloudStatus('Connected. Your reminders are syncing privately to Appwrite on this device.');render();syncNotificationMirror().catch(error=>console.warn('Notification schedule sync is pending',error));syncExistingPushSubscription().catch(error=>console.warn('Push subscription refresh is pending',error));
  }catch(error){
   cloudReady=false;
   console.error('Cloud connection failed',error);
