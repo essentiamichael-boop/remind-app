@@ -1,4 +1,4 @@
-const CACHE='remind-shell-v10';
+const CACHE='remind-shell-v11';
 const BASE=new URL('./',self.registration.scope);
 const ASSETS=['','index.html','styles.css','app.js','manifest.json','icon.svg'].map(path=>new URL(path,BASE).toString());
 self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(ASSETS)).then(()=>self.skipWaiting())));
