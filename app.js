@@ -2,8 +2,6 @@ const $=s=>document.querySelector(s);
 const STORE='remind-app-items-v1';
 const APPWRITE_ENDPOINT='https://fra.cloud.appwrite.io/v1';
 const APPWRITE_PROJECT='6b32d0b600369c7329a9';
-const DATABASE_ID='reminder_db';
-const TABLE_ID='reminders';
 const NOTIFIER_API='https://remind-notifier.essentiamichael.workers.dev';
 let reminders=[];
 try{const stored=JSON.parse(localStorage.getItem(STORE)||'[]');reminders=Array.isArray(stored)?stored:[]}catch(error){console.warn('Local reminder data could not be read',error)}
@@ -59,7 +57,7 @@ async function syncExistingPushSubscription(){
  const button=$('#notifyBtn');if(button)button.textContent='Notifications enabled';
 }
 async function enablePushNotifications(){
- if(!('Notification'in window)||!('serviceWorker'in navigator)||!('PushManager'in window))throw new Error('This browser does not support background push notifications. Try installing the app in Chrome.');
+ if(!('Notification'in window)||!('serviceWorker'in navigator)||!('PushManager'in window))throw new Error('This browser does not support background push notifications. Install the app and open it in a browser that supports Web Push.');
  let permission=Notification.permission;
  if(permission!=='granted')permission=await Notification.requestPermission();
  if(permission!=='granted')throw new Error('Notification permission was not granted.');
