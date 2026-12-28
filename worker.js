@@ -123,6 +123,10 @@ async function writeReminder(request,env,ownerId,idFromPath) {
   if (Number.isNaN(scheduled.getTime())) return response({ error: 'A valid scheduled date and time is required.' },400);
   const status = ['pending','completed','cancelled'].includes(r.status) ? r.status : 'pending';
   const source = r.source === 'chatgpt' ? 'chatgpt' : 'manual';
+  const existing = await env.DB.prepare('SELECT scheduled_at,status FROM reminders WHERE owner_id=? AND id=?').bind(ownerId,id).first();
+  if (existing && (existing.scheduled_at !== scheduled.toISOString() || existing.status !== status)) {
+    await env.DB.prepare('DELETE FROM push_deliveries WHERE owner_id=? AND reminder_id=?').bind(ownerId,id).run();
+  }
   await env.DB.prepare(
     'INSERT INTO reminders (id,owner_id,title,description,scheduled_at,timezone,status,source) VALUES (?,?,?,?,?,?,?,?) ' +
     'ON CONFLICT(owner_id,id) DO UPDATE SET title=excluded.title,description=excluded.description,' +
