@@ -133,8 +133,42 @@ async function connectCloud(){
  }finally{cloudConnecting=false}
 }
 $('#addBtn').onclick=openModal;$('#closeModal').onclick=closeModal;$('#cancelModal').onclick=closeModal;$('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal()});
-$('#reminderForm').addEventListener('submit',async e=>{e.preventDefault();const f=e.currentTarget;const existing=editingId?reminders.find(x=>x.id===editingId):null;const r={id:editingId||crypto.randomUUID(),title:f.elements.namedItem('title').value.trim(),description:f.elements.namedItem('description').value.trim(),date:f.elements.namedItem('date').value,time:f.elements.namedItem('time').value,status:existing?.status||'pending',source:existing?.source||'manual',timezone:'Africa/Lagos'};if(existing)Object.assign(existing,r);else reminders.push(r);save();closeModal();f.reset();editingId=null;view=r.status==='completed'?'completed':r.date===localDate()?'today':'upcoming';render();if(cloudReady){try{if(existing)await cloudUpdate(r);else await cloudCreate(r);toast(existing?'Reminder updated and synced':'Reminder saved and synced')}catch(err){console.error(err);toast('Saved here, but cloud sync failed')}}else toast(existing?'Reminder updated on this device':'Reminder saved on this device')});
-document.addEventListener('click',async e=>{const edit=e.target.closest('[data-edit]');if(edit){const r=reminders.find(x=>x.id===edit.dataset.edit);if(r)openModal(r)}const c=e.target.closest('[data-complete]');if(c){const r=reminders.find(x=>x.id===c.dataset.complete);if(r){r.status=r.status==='completed'?'pending':'completed';save();render();if(cloudReady){try{await cloudUpdate(r)}catch(err){console.error(err);toast('Update saved here; cloud sync failed')}}else toast('Reminder updated')}}const d=e.target.closest('[data-delete]');if(d){const id=d.dataset.delete;reminders=reminders.filter(x=>x.id!==id);save();render();if(cloudReady){try{await cloudDelete(id);toast('Reminder deleted')}catch(err){console.error(err);toast('Deleted here; cloud sync failed')}}else toast('Reminder deleted')}});
+$('#reminderForm').addEventListener('submit',async e=>{
+ e.preventDefault();
+ const f=e.currentTarget;
+ const existing=editingId?reminders.find(x=>x.id===editingId):null;
+ const r={id:editingId||crypto.randomUUID(),title:f.elements.namedItem('title').value.trim(),description:f.elements.namedItem('description').value.trim(),date:f.elements.namedItem('date').value,time:f.elements.namedItem('time').value,status:existing?.status||'pending',source:existing?.source||'manual',timezone:'Africa/Lagos',_dirty:!cloudReady||!!existing?._dirty};
+ if(existing)Object.assign(existing,r);else reminders.push(r);
+ save();closeModal();f.reset();editingId=null;
+ view=r.status==='completed'?'completed':r.date===localDate()?'today':'upcoming';render();
+ if(cloudReady){
+  try{if(existing)await cloudUpdate(r);else await cloudCreate(r);toast(existing?'Reminder updated and synced':'Reminder saved and synced')}
+  catch(err){r._dirty=true;save();console.error(err);toast('Saved on this device; cloud sync will retry')}
+ }else toast(existing?'Reminder updated on this device':'Reminder saved on this device');
+});
+document.addEventListener('click',async e=>{
+ const edit=e.target.closest('[data-edit]');
+ if(edit){const r=reminders.find(x=>x.id===edit.dataset.edit);if(r)openModal(r)}
+ const complete=e.target.closest('[data-complete]');
+ if(complete){
+  const r=reminders.find(x=>x.id===complete.dataset.complete);
+  if(r){
+   r.status=r.status==='completed'?'pending':'completed';
+   if(!cloudReady)r._dirty=true;
+   save();render();
+   if(cloudReady){try{await cloudUpdate(r)}catch(err){r._dirty=true;save();console.error(err);toast('Update saved here; cloud sync will retry')}}
+   else toast('Reminder updated');
+  }
+ }
+ const del=e.target.closest('[data-delete]');
+ if(del){
+  const id=del.dataset.delete;
+  if(!deletedIds.includes(id)){deletedIds.push(id);saveDeleted()}
+  reminders=reminders.filter(x=>x.id!==id);save();render();
+  if(cloudReady){try{await cloudDelete(id);toast('Reminder deleted')}catch(err){console.error(err);toast('Deleted here; cloud sync will retry')}}
+  else toast('Reminder deleted');
+ }
+});
 document.querySelectorAll('.nav-item[data-view]').forEach(b=>b.addEventListener('click',()=>{view=b.dataset.view;render();setSidebarOpen(false)}));
 $('#viewAllBtn').onclick=()=>{view='upcoming';render()};
 function toggleTheme(){document.body.classList.toggle('dark');localStorage.setItem('remind-theme',document.body.classList.contains('dark')?'dark':'light')}
