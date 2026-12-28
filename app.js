@@ -16,6 +16,23 @@ function toast(t){const el=$('#toast');el.textContent=t;el.classList.add('show')
 function setCloudStatus(t){const el=$('#cloudStatus');if(el)el.textContent=t}
 function counts(){const today=localDate();$('#todayCount').textContent=reminders.filter(r=>r.status==='pending'&&r.date===today).length;$('#upcomingCount').textContent=reminders.filter(r=>r.status==='pending'&&r.date>today).length;$('#completedCount').textContent=reminders.filter(r=>r.status==='completed').length}
 function render(){counts();const pending=reminders.filter(r=>r.status==='pending').sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));let list=view==='today'?pending.filter(r=>r.date===localDate()):view==='upcoming'?pending.filter(r=>r.date>=localDate()):view==='completed'?reminders.filter(r=>r.status==='completed'):[];$('#reminderList').innerHTML=list.length?list.map(r=>`<article class="reminder-card"><button class="check ${r.status==='completed'?'done':''}" data-complete="${r.id}" aria-label="Complete reminder">${r.status==='completed'?'✓':''}</button><div class="reminder-main"><strong>${escapeHtml(r.title)}</strong>${r.description?'<p>'+escapeHtml(r.description)+'</p>':''}</div><span class="reminder-time">${fmtDate(r.date+'T12:00:00')} · ${r.time}</span><button class="edit-btn" data-edit="${r.id}" aria-label="Edit reminder">✎</button><button class="delete-btn" data-delete="${r.id}" aria-label="Delete reminder">×</button></article>`).join(''):`<div class="empty-state"><div class="empty-icon">✦</div><strong>${view==='today'?'A clear space for today':view==='completed'?'Nothing completed just yet':'Nothing scheduled here'}</strong><p>${view==='today'?'Add a reminder and give your day a little direction.':'Your reminders will appear here when they are ready.'}</p><button class="primary-btn" id="emptyAdd">＋ Create a reminder</button></div>`;$ ('#settingsPanel').classList.toggle('hidden',view!=='settings');$('#reminderList').classList.toggle('hidden',view==='settings');$('#listTitle').textContent=view==='today'?"Today's reminders":view==='upcoming'?'Upcoming reminders':'Completed reminders';$('#crumb').textContent=view[0].toUpperCase()+view.slice(1);$('#pageTitle').innerHTML=view==='today'?'Good day. <span>Let\'s stay on track.</span>':view==='settings'?'Make it yours. <span>Your preferences.</span>':view[0].toUpperCase()+view.slice(1)+'. <span>One step at a time.</span>';document.querySelectorAll('.nav-item[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===view));$('#emptyAdd')?.addEventListener('click',openModal)}
+function importChatGPTReminderFromUrl(){
+ const params=new URLSearchParams(window.location.search);
+ if(params.get('addReminder')!=='1')return;
+ const title=(params.get('title')||'').trim().slice(0,100);
+ const date=params.get('date')||'';
+ const time=params.get('time')||'';
+ const description=(params.get('description')||'').trim().slice(0,2000);
+ const validDate=/^\\d{4}-\\d{2}-\\d{2}$/.test(date)&&!Number.isNaN(Date.parse(date+'T12:00:00Z'));
+ const validTime=/^(?:[01]\\d|2[0-3]):[0-5]\\d$/.test(time);
+ window.history.replaceState({},document.title,window.location.pathname+window.location.hash);
+ if(!title||!validDate||!validTime){toast('That reminder link is incomplete. Please ask ChatGPT to create it again.');return}
+ const reminder={id:crypto.randomUUID(),title,description,date,time,status:'pending',source:'chatgpt',timezone:'Africa/Lagos'};
+ reminders.push(reminder);
+ save();
+ view=date===localDate()?'today':'upcoming';
+ toast('Reminder added from ChatGPT. Syncing to your account…');
+}
 function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function openModal(reminder=null){editingId=reminder?reminder.id:null;const modal=$('#modal');const f=$('#reminderForm');modal.querySelector('.modal-head h2').textContent=editingId?'Edit reminder':'New reminder';f.querySelector('button[type="submit"]').textContent=editingId?'Save changes':'Save reminder';modal.classList.remove('hidden');f.elements.namedItem('title').value=reminder?.title||'';f.elements.namedItem('description').value=reminder?.description||'';f.elements.namedItem('date').value=reminder?.date||localDate();f.elements.namedItem('time').value=reminder?.time||'09:00';f.elements.namedItem('title').focus()}
 function closeModal(){$('#modal').classList.add('hidden')}
@@ -91,4 +108,4 @@ document.addEventListener('pointerdown',e=>{
  if(sidebar.classList.contains('open')&&!sidebar.contains(e.target)&&!menu.contains(e.target))setSidebarOpen(false);
 },true);$('#dateLabel').textContent=new Date().toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'});const hour=new Date().getHours();$('#greeting').textContent=hour<12?'GOOD MORNING':hour<17?'GOOD AFTERNOON':'GOOD EVENING';
 if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js',{scope:'./'}).catch(()=>{}));
-render();connectCloud();
+importChatGPTReminderFromUrl();render();connectCloud();
