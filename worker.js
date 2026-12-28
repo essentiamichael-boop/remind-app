@@ -61,7 +61,7 @@ async function hkdf(ikm, salt, info, length) {
 async function vapidToken(audience, env) {
   const now = Math.floor(Date.now() / 1000);
   const header = base64url(bytes(JSON.stringify({ typ: 'JWT', alg: 'ES256' })));
-  const claims = base64url(bytes(JSON.stringify({ aud: audience, exp: now + 12 * 60 * 60, sub: env.VAPID_SUBJECT || 'mailto:notifications@example.com' })));
+  const claims = base64url(bytes(JSON.stringify({ aud: audience, exp: now + 12 * 60 * 60, sub: env.VAPID_SUBJECT || 'https://essentiamichael-boop.github.io/remind-app/' })));
   const input = header + '.' + claims;
   const privateKey = await crypto.subtle.importKey('pkcs8', decode64url(env.VAPID_PRIVATE_KEY), { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
   const signature = new Uint8Array(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, privateKey, bytes(input)));
@@ -179,7 +179,7 @@ export default {
   async fetch(request, env, ctx) {
     const origin = request.headers.get('Origin') || '';
     if (origin && origin !== ALLOWED_ORIGIN) return response({ error: 'Origin not allowed.' }, 403, ALLOWED_ORIGIN);
-    if (request.method === 'OPTIONS') return response({ ok: true }, 204);
+    if (request.method === 'OPTIONS') return response({ ok: true }, 200);
     const url = new URL(request.url);
     if (request.method === 'GET' && url.pathname === '/health') return response({ ok: true, service: 'remind-notifier', version: 1 });
     if (request.method === 'GET' && url.pathname === '/api/push/public-key') return response({ publicKey: env.VAPID_PUBLIC_KEY });
