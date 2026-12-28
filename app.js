@@ -23,8 +23,8 @@ function importChatGPTReminderFromUrl(){
  const date=params.get('date')||'';
  const time=params.get('time')||'';
  const description=(params.get('description')||'').trim().slice(0,2000);
- const validDate=/^\\d{4}-\\d{2}-\\d{2}$/.test(date)&&!Number.isNaN(Date.parse(date+'T12:00:00Z'));
- const validTime=/^(?:[01]\\d|2[0-3]):[0-5]\\d$/.test(time);
+ const validDate=/^\d{4}-\d{2}-\d{2}$/.test(date)&&!Number.isNaN(Date.parse(date+'T12:00:00Z'));
+ const validTime=/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time);
  window.history.replaceState({},document.title,window.location.pathname+window.location.hash);
  if(!title||!validDate||!validTime){toast('That reminder link is incomplete. Please ask ChatGPT to create it again.');return}
  const reminder={id:crypto.randomUUID(),title,description,date,time,status:'pending',source:'chatgpt',timezone:'Africa/Lagos'};
