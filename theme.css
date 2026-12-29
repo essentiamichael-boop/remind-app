@@ -168,3 +168,14 @@ body.dark input,body.dark select{color-scheme:dark}
  .voice-compose{padding:12px}
 }
 @media(prefers-reduced-motion:reduce){.voice-panel,.voice-mic{animation:none!important}}
+
+/* Voice-first home screen */
+.hero-voice-btn{display:flex;align-items:center;gap:13px;margin-top:22px;padding:13px 19px;border:1px solid #ffffff55;border-radius:16px;background:#fff;color:#241a9c;box-shadow:0 10px 25px #100a6040;text-align:left;cursor:pointer;transition:transform .2s,box-shadow .2s}
+.hero-voice-btn:hover{transform:translateY(-2px);box-shadow:0 14px 30px #100a6055}
+.hero-voice-btn>span:first-child{display:grid;place-items:center;width:43px;height:43px;border-radius:13px;background:#eeeaff;font-size:23px;flex:none}
+.hero-voice-btn strong,.hero-voice-btn small{display:block}
+.hero-voice-btn strong{font-size:14px;font-weight:800}
+.hero-voice-btn small{font-size:10px;color:#6158a7;margin-top:4px;font-weight:600}
+.reminder-date-group{font-size:12px;font-weight:800;letter-spacing:.2px;color:var(--accent);padding:8px 2px 1px;margin-top:7px}
+.reminder-date-group:first-child{margin-top:0}
+@media(max-width:650px){.hero-voice-btn{width:100%;max-width:340px;margin-top:17px;padding:11px 14px}.hero-voice-btn>span:first-child{width:42px;height:42px}.hero-voice-btn strong{font-size:13px}.hero-voice-btn small{font-size:9px}}
