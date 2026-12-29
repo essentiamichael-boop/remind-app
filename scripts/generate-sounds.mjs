@@ -38,6 +38,7 @@ function makeTone(frequencies, duration = 0.42, volume = 0.22) {
 }
 
 const tones = {
+  remind_default: [[523.25, 0.6], [659.25, 0.4]],
   remind_chime: [[880, 0.65], [1320, 0.35]],
   remind_bell: [[660, 0.6], [990, 0.4]],
   remind_digital: [[1046.5, 0.7], [1568, 0.3]]
