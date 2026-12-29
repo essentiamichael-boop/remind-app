@@ -362,7 +362,7 @@ async function voiceFinishCreate(task){
 }
 function voiceList(text){
  const date=voiceParseDate(text),s=text.toLowerCase();let list=reminders.filter(r=>r.status==='pending');
- if(date)list=list.filter(r=>r.date===date);else if(/\b(upcoming|future|next)\b/.test(s))list=list.filter(r=>r.date>=localDate());else list=list.filter(r=>r.date<=localDate());
+ if(date)list=list.filter(r=>r.date===date);else if(/\b(upcoming|future|next)\b/.test(s))list=list.filter(r=>r.date>=localDate());
  list.sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));if(list[0])voiceRemember(list[0]);
  if(!list.length){voiceReply(date?'You have no reminders scheduled for '+fmtDate(date)+'.':'You have no pending reminders in that period.');return}
  voiceReply((date?'Your reminders for '+fmtDate(date):'Here are your reminders')+': '+list.slice(0,8).map(r=>r.title+' at '+voiceFormatTime(r.time)+(r.date===localDate()?' today':' on '+fmtDate(r.date))).join('; ')+(list.length>8?'; and '+(list.length-8)+' more.':'.'));
