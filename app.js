@@ -18,7 +18,22 @@ const save=()=>localStorage.setItem(STORE,JSON.stringify(reminders));
 function toast(t){const el=$('#toast');el.textContent=t;el.classList.add('show');setTimeout(()=>el.classList.remove('show'),2300)}
 function setCloudStatus(t){const el=$('#cloudStatus');if(el)el.textContent=t}
 function counts(){const today=localDate();$('#todayCount').textContent=reminders.filter(r=>r.status==='pending'&&r.date===today).length;$('#upcomingCount').textContent=reminders.filter(r=>r.status==='pending'&&r.date>today).length;$('#completedCount').textContent=reminders.filter(r=>r.status==='completed').length}
-function render(){counts();const today=localDate();const pending=reminders.filter(r=>r.status==='pending').sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));let list=view==='today'?pending.filter(r=>r.date<=today):view==='upcoming'?pending.filter(r=>r.date>today):view==='completed'?reminders.filter(r=>r.status==='completed'):[];$('#reminderList').innerHTML=list.length?list.map(r=>{const overdue=r.date<today;return `<article class="reminder-card ${overdue?'overdue':''}"><button class="check ${r.status==='completed'?'done':''}" data-complete="${r.id}" aria-label="Complete reminder">${r.status==='completed'?'✓':''}</button><div class="reminder-main"><strong>${escapeHtml(r.title)}</strong>${r.description?'<p>'+escapeHtml(r.description)+'</p>':''}</div><span class="reminder-time">${overdue?'Overdue · ':''}${fmtDate(r.date)} · ${r.time}${r.recurrence_rule&&r.recurrence_rule!=='none'?' · Repeats '+r.recurrence_rule:''}</span><button class="edit-btn" data-edit="${r.id}" aria-label="Edit reminder">✎</button><button class="delete-btn" data-delete="${r.id}" aria-label="Delete reminder">×</button></article>`}).join(''):`<div class="empty-state"><div class="empty-icon">✦</div><strong>${view==='today'?'A clear space for today':view==='completed'?'Nothing completed just yet':'Nothing scheduled here'}</strong><p>${view==='today'?'Add a reminder and give your day a little direction.':'Your reminders will appear here when they are ready.'}</p><button class="primary-btn" id="emptyAdd">＋ Create a reminder</button></div>`;$ ('#settingsPanel').classList.toggle('hidden',view!=='settings');$('#reminderList').classList.toggle('hidden',view==='settings');$('#listTitle').textContent=view==='today'?"Today & overdue":view==='upcoming'?'Upcoming reminders':'Completed reminders';$('#crumb').textContent=view[0].toUpperCase()+view.slice(1);$('#pageTitle').innerHTML=view==='today'?'Good day. <span>Let&#39;s stay on track.</span>':view==='settings'?'Make it yours. <span>Your preferences.</span>':view[0].toUpperCase()+view.slice(1)+'. <span>One step at a time.</span>';document.querySelectorAll('.nav-item[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===view));$('#emptyAdd')?.addEventListener('click',openModal)}
+function render(){
+ counts();const today=localDate();
+ const pending=reminders.filter(r=>r.status==='pending').sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));
+ let list=view==='today'?pending:view==='upcoming'?pending.filter(r=>r.date>today):view==='completed'?reminders.filter(r=>r.status==='completed').sort((a,b)=>(b.date+b.time).localeCompare(a.date+a.time)):[];
+ $('#reminderList').innerHTML=list.length?list.map((r,i)=>{
+  const overdue=r.date<today,previous=list[i-1],showDate=!previous||previous.date!==r.date;
+  const dayLabel=r.date===today?'Today':r.date===voiceAddDays(today,1)?'Tomorrow':fmtDate(r.date);
+  const group=showDate?'<div class="reminder-date-group">'+dayLabel+'</div>':'';
+  return group+'<article class="reminder-card '+(overdue?'overdue':'')+'"><button class="check '+(r.status==='completed'?'done':'')+'" data-complete="'+r.id+'" aria-label="Complete reminder">'+(r.status==='completed'?'✓':'')+'</button><div class="reminder-main"><strong>'+escapeHtml(r.title)+'</strong>'+(r.description?'<p>'+escapeHtml(r.description)+'</p>':'')+'</div><span class="reminder-time">'+(overdue?'Overdue · ':'')+fmtDate(r.date)+' · '+r.time+(r.recurrence_rule&&r.recurrence_rule!=='none'?' · Repeats '+r.recurrence_rule:'')+'</span><button class="edit-btn" data-edit="'+r.id+'" aria-label="Edit reminder">✎</button><button class="delete-btn" data-delete="'+r.id+'" aria-label="Delete reminder">×</button></article>';
+ }).join(''):'<div class="empty-state"><div class="empty-icon">✦</div><strong>'+(view==='today'?'Nothing on your schedule yet':view==='completed'?'Nothing completed just yet':'Nothing scheduled here')+'</strong><p>'+(view==='today'?'Tap the microphone and tell Remind what you need to remember.':'Your reminders will appear here when they are ready.')+'</p><button class="primary-btn" id="emptyAdd">＋ Create a reminder</button></div>';
+ $('#settingsPanel').classList.toggle('hidden',view!=='settings');$('#reminderList').classList.toggle('hidden',view==='settings');
+ $('#listTitle').textContent=view==='today'?'Your reminders':view==='upcoming'?'Upcoming reminders':'Completed reminders';
+ $('#crumb').textContent=view[0].toUpperCase()+view.slice(1);
+ $('#pageTitle').innerHTML=view==='today'?'Good day. <span>Let&#39;s stay on track.</span>':view==='settings'?'Make it yours. <span>Your preferences.</span>':view[0].toUpperCase()+view.slice(1)+'. <span>One step at a time.</span>';
+ document.querySelectorAll('.nav-item[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===view));$('#emptyAdd')?.addEventListener('click',openModal);
+}
 function importChatGPTReminderFromUrl(){
  const params=new URLSearchParams(window.location.search);
  if(params.get('addReminder')!=='1')return;
@@ -344,7 +359,7 @@ async function voicePersist(reminder){
  voiceRemember(reminder);
  reminders.push(reminder);
  // Show the newly created reminder immediately, including future-dated items.
- view=reminder.date===localDate()?'today':'upcoming';
+ view='today';
  save();
  render();
  if(cloudReady){
@@ -433,7 +448,7 @@ function voiceStartListening(language='en-NG'){
  voiceRecognition.onend=()=>{voiceListening=false;$('#voiceMicBtn').classList.remove('listening');$('#voiceMicBtn').textContent='🎙';if(voiceFallbackPending){voiceFallbackPending=false;voiceStartListening('en-US');return}if($('#voiceStatus').textContent==='Listening… speak now')voiceStatus('Ready when you are')};
  try{voiceRecognition.start()}catch(error){voiceStatus('Could not start the microphone. Please try again or type your command.')}
 }
-$('#voiceOpenBtn')?.addEventListener('click',()=>voicePanel(true));
+$('#heroVoiceBtn')?.addEventListener('click',()=>voicePanel(true));
 $('#voiceCloseBtn')?.addEventListener('click',()=>voicePanel(false));
 $('#voiceDialog')?.addEventListener('click',e=>{if(e.target.id==='voiceDialog')voicePanel(false)});
 $('#voiceMicBtn')?.addEventListener('click',voiceStartListening);
