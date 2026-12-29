@@ -55,6 +55,7 @@ function base64UrlToBytes(value){
  return Uint8Array.from(raw,c=>c.charCodeAt(0));
 }
 async function syncExistingPushSubscription(){
+ if(window.Capacitor?.isNativePlatform?.())return;
  if(!('Notification'in window)||Notification.permission!=='granted'||!('serviceWorker'in navigator))return;
  const registration=await navigator.serviceWorker.ready;
  const subscription=await registration.pushManager.getSubscription();
@@ -63,6 +64,7 @@ async function syncExistingPushSubscription(){
  const button=$('#notifyBtn');if(button)button.textContent='Notifications enabled';
 }
 async function enablePushNotifications(){
+ if(window.Capacitor?.isNativePlatform?.())throw new Error('Use the native notification control in Remind settings.');
  if(!('Notification'in window)||!('serviceWorker'in navigator)||!('PushManager'in window))throw new Error('This browser does not support background push notifications. Install the app and open it in a browser that supports Web Push.');
  let permission=Notification.permission;
  if(permission!=='granted')permission=await Notification.requestPermission();
