@@ -51,8 +51,14 @@ jobs:
       - name: Install JavaScript dependencies
         run: npm install --no-audit --no-fund
 
-      - name: Validate JavaScript source
-        run: node --check app.js && node --check native-loader.js && node --check scripts/generate-sounds.mjs && node --check scripts/configure-android-signing.mjs && node --check scripts/configure-notification-icon.mjs
+      - name: Validate app JavaScript
+        run: node --check app.js
+
+      - name: Validate native loader
+        run: node --check native-loader.js
+
+      - name: Validate build scripts
+        run: node --check scripts/generate-sounds.mjs && node --check scripts/configure-android-signing.mjs && node --check scripts/configure-notification-icon.mjs
 
       - name: Build web app
         run: npm run build
