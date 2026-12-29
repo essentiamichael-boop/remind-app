@@ -52,7 +52,7 @@ jobs:
         run: npm install --no-audit --no-fund
 
       - name: Validate JavaScript source
-        run: node --check app.js && node --check native-loader.js && node --check scripts/generate-sounds.mjs && node --check scripts/configure-android-signing.mjs
+        run: node --check app.js && node --check native-loader.js && node --check scripts/generate-sounds.mjs && node --check scripts/configure-android-signing.mjs && node --check scripts/configure-notification-icon.mjs
 
       - name: Build web app
         run: npm run build
@@ -71,6 +71,9 @@ jobs:
           else
             echo '::warning::google-services.json is not present; native FCM registration will not work until Firebase is configured.'
           fi
+
+      - name: Configure Android notification icon
+        run: node scripts/configure-notification-icon.mjs
 
       - name: Generate bundled notification sounds
         run: node scripts/generate-sounds.mjs
