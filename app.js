@@ -11,7 +11,7 @@ try{const removed=JSON.parse(localStorage.getItem(DELETED_STORE)||'[]');deletedI
 const saveDeleted=()=>localStorage.setItem(DELETED_STORE,JSON.stringify(deletedIds));
 let editingId=null;
 let view='today';
-let account=null,currentUser=null,cloudReady=false,cloudConnecting=false;
+let account=null,currentUser=null,cloudReady=false,cloudConnecting=false,lastCloudRefresh=0;
 const fmtDate=d=>new Date(d+'T12:00:00Z').toLocaleDateString(undefined,{timeZone:'Africa/Lagos',weekday:'short',month:'short',day:'numeric'});
 const localDate=()=>{const p=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Lagos',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).map(x=>[x.type,x.value]));return p.year+'-'+p.month+'-'+p.day};
 const save=()=>localStorage.setItem(STORE,JSON.stringify(reminders));
@@ -31,7 +31,7 @@ function importChatGPTReminderFromUrl(){
  const validTime=/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time);
  window.history.replaceState({},document.title,window.location.pathname+window.location.hash);
  if(!title||!validDate||!validTime){toast('That reminder link is incomplete. Please ask ChatGPT to create it again.');return}
- const reminder={id:crypto.randomUUID(),title,description,date,time,status:'pending',source:'chatgpt',timezone:'Africa/Lagos'};
+ const reminder={id:crypto.randomUUID(),title,description,date,time,status:'pending',source:'chatgpt',timezone:'Africa/Lagos',_dirty:true};
  reminders.push(reminder);
  save();
  view=date===localDate()?'today':'upcoming';
@@ -112,7 +112,9 @@ async function connectCloud(){
   const failed=[];
   for(const local of reminders){
    if(deletedIds.includes(local.id))continue;
-   if(local._dirty||!cloudMap.has(local.id)){
+   // Only upload locally dirty reminders. A clean reminder missing from cloud
+   // was deleted on another linked device and must not be recreated.
+   if(local._dirty){
     try{if(cloudMap.has(local.id))await cloudUpdate(local);else await cloudCreate(local)}
     catch(e){local._dirty=true;failed.push(local);console.warn('Reminder sync will retry',local.id,e)}
    }
@@ -128,6 +130,7 @@ async function connectCloud(){
   }
   save();
   setCloudStatus('Connected. Your reminders are saved privately in the cloud.');
+  lastCloudRefresh=Date.now();
   render();
   syncExistingPushSubscription().catch(error=>console.warn('Push subscription refresh is pending',error));
   syncNativePushToken().catch(error=>console.warn('Native push token refresh is pending',error));
@@ -267,3 +270,6 @@ document.addEventListener('pointerdown',e=>{
 },true);$('#dateLabel').textContent=new Date().toLocaleDateString(undefined,{timeZone:'Africa/Lagos',month:'short',day:'numeric',year:'numeric'});const hour=Number(new Intl.DateTimeFormat('en-GB',{timeZone:'Africa/Lagos',hour:'2-digit',hourCycle:'h23'}).format(new Date()));$('#greeting').textContent=hour<12?'GOOD MORNING':hour<17?'GOOD AFTERNOON':'GOOD EVENING';
 if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js',{scope:'./'}).catch(()=>{}));
 importChatGPTReminderFromUrl();render();connectCloud();window.addEventListener('online',()=>connectCloud());
+window.addEventListener('focus',()=>{if(cloudReady&&Date.now()-lastCloudRefresh>15000)connectCloud()});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&cloudReady&&Date.now()-lastCloudRefresh>15000)connectCloud()});
+setInterval(()=>{if(document.visibilityState==='visible'&&cloudReady&&Date.now()-lastCloudRefresh>45000)connectCloud()},60000);
