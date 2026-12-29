@@ -180,6 +180,7 @@ $('#viewAllBtn').onclick=()=>{view='upcoming';render()};
 function toggleTheme(){document.body.classList.toggle('dark');localStorage.setItem('remind-theme',document.body.classList.contains('dark')?'dark':'light')}
 $('#themeBtn').onclick=toggleTheme;$('#settingsTheme').onclick=toggleTheme;if(localStorage.getItem('remind-theme')==='dark')document.body.classList.add('dark');
 const isNativeApp=()=>location.hostname==='localhost'||location.protocol==='capacitor:'||!!window.Capacitor?.isNativePlatform?.();
+if(isNativeApp()){$('#linkCodeRow')?.classList.add('hidden');$('#linkDeviceRow')?.classList.remove('hidden');$('#nativeSoundRow')?.classList.remove('hidden')}
 $('#generateLinkCodeBtn')?.addEventListener('click',async()=>{
  const button=$('#generateLinkCodeBtn');button.disabled=true;button.textContent='Generating…';
  try{
