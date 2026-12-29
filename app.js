@@ -176,7 +176,7 @@ $('#reminderForm').addEventListener('submit',async e=>{
  const r={id:editingId||crypto.randomUUID(),title:f.elements.namedItem('title').value.trim(),description:f.elements.namedItem('description').value.trim(),date:f.elements.namedItem('date').value,time:f.elements.namedItem('time').value,status:existing?.status||'pending',source:existing?.source||'manual',recurrence_rule:f.elements.namedItem('repeat').value||'none',timezone:'Africa/Lagos',_dirty:!cloudReady||!!existing?._dirty};
  if(existing)Object.assign(existing,r);else reminders.push(r);
  save();closeModal();f.reset();editingId=null;
- view=r.status==='completed'?'completed':r.date===localDate()?'today':'upcoming';render();
+ view=r.status==='completed'?'completed':'today';render();
  if(cloudReady){
   try{if(existing)await cloudUpdate(r);else await cloudCreate(r);toast(existing?'Reminder updated and synced':'Reminder saved and synced')}
   catch(err){r._dirty=true;save();console.error(err);toast('Saved on this device; cloud sync will retry')}
