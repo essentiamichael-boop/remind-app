@@ -287,7 +287,7 @@ setInterval(()=>{if(document.visibilityState==='visible'&&cloudReady&&Date.now()
 
 
 /* Remind voice and command assistant — deterministic, no AI service. */
-let voiceRecognition=null,voiceListening=false,voicePending=null,voiceLastReminderId=localStorage.getItem('remind-last-voice-id-v1')||null;
+let voiceRecognition=null,voiceListening=false,voicePending=null,voiceFallbackPending=false,voiceLastReminderId=localStorage.getItem('remind-last-voice-id-v1')||null;
 function voiceRemember(reminder){if(!reminder)return;voiceLastReminderId=reminder.id;localStorage.setItem('remind-last-voice-id-v1',reminder.id)}
 function voicePanel(open){const panel=$('#voiceDialog');if(!panel)return;panel.classList.toggle('hidden',!open);if(open){$('#voiceInput')?.focus();if(!$('#voiceMessages').children.length)voiceAddMessage('assistant','Hi. I can create, find, reschedule, complete, cancel and repeat reminders. You can speak or type.')}else if(voiceListening&&voiceRecognition){try{voiceRecognition.stop()}catch(e){}}}
 function voiceAddMessage(role,message){const list=$('#voiceMessages'),item=document.createElement('div');item.className='voice-message '+role;item.textContent=message;list.append(item);list.scrollTop=list.scrollHeight}
@@ -408,14 +408,14 @@ async function voiceProcess(rawText){
  if(/\b(remind me|set (?:a )?reminder|create (?:a )?reminder|add (?:a )?reminder)\b/.test(s)){voiceBeginCreate(text);return}
  voiceReply('I can help with reminders. Try “Remind me tomorrow at 8 AM to call John” or “What do I have tomorrow?”');
 }
-function voiceStartListening(){
+function voiceStartListening(language='en-NG'){
  const Speech=window.SpeechRecognition||window.webkitSpeechRecognition;if(!Speech){voiceStatus('Voice recognition is not available in this browser. Type your command below.');$('#voiceInput').focus();return}
  if(voiceListening){try{voiceRecognition.stop()}catch(e){}return}
- voiceRecognition=new Speech();voiceRecognition.lang='en-NG';voiceRecognition.interimResults=true;voiceRecognition.continuous=false;voiceRecognition.maxAlternatives=1;
+ voiceRecognition=new Speech();voiceRecognition.lang=language;voiceRecognition.interimResults=true;voiceRecognition.continuous=false;voiceRecognition.maxAlternatives=1;
  voiceRecognition.onstart=()=>{voiceListening=true;$('#voiceMicBtn').classList.add('listening');$('#voiceMicBtn').textContent='■';voiceStatus('Listening… speak now')};
  voiceRecognition.onresult=event=>{let final='';for(let i=event.resultIndex;i<event.results.length;i++){if(event.results[i].isFinal)final+=event.results[i][0].transcript;else $('#voiceInput').value=event.results[i][0].transcript}if(final){$('#voiceInput').value=final;voiceProcess(final)}};
- voiceRecognition.onerror=event=>voiceStatus(event.error==='not-allowed'?'Microphone access was blocked. Allow microphone access in Chrome settings.':'Voice recognition stopped. You can type your command instead.');
- voiceRecognition.onend=()=>{voiceListening=false;$('#voiceMicBtn').classList.remove('listening');$('#voiceMicBtn').textContent='🎙';if($('#voiceStatus').textContent==='Listening… speak now')voiceStatus('Ready when you are')};
+ voiceRecognition.onerror=event=>{if(event.error==='language-not-supported'&&language==='en-NG'){voiceFallbackPending=true;voiceStatus('Trying standard English speech recognition…');return}voiceStatus(event.error==='not-allowed'?'Microphone access was blocked. Allow microphone access in Chrome settings.':'Voice recognition stopped. You can type your command instead.')};
+ voiceRecognition.onend=()=>{voiceListening=false;$('#voiceMicBtn').classList.remove('listening');$('#voiceMicBtn').textContent='🎙';if(voiceFallbackPending){voiceFallbackPending=false;voiceStartListening('en-US');return}if($('#voiceStatus').textContent==='Listening… speak now')voiceStatus('Ready when you are')};
  try{voiceRecognition.start()}catch(error){voiceStatus('Could not start the microphone. Please try again or type your command.')}
 }
 $('#voiceOpenBtn')?.addEventListener('click',()=>voicePanel(true));
