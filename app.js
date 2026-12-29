@@ -341,10 +341,25 @@ function voiceFindReminder(query){
  if(!matches.length||matches.length>1&&matches[0].score===matches[1].score)return null;return matches[0].r;
 }
 async function voicePersist(reminder){
- voiceRemember(reminder);reminders.push(reminder);save();render();
- if(cloudReady){try{await cloudCreate(reminder);voiceReply('Done. I saved “'+reminder.title+'” for '+fmtDate(reminder.date)+' at '+voiceFormatTime(reminder.time)+'.'+(reminder.recurrence_rule!=='none'?' It will repeat '+reminder.recurrence_rule+'.':''))}
- catch(error){reminder._dirty=true;save();voiceReply('I saved it on this device, but cloud sync needs to retry.')}}
- else voiceReply('Saved on this device. It will sync when the cloud connection is available.');
+ voiceRemember(reminder);
+ reminders.push(reminder);
+ // Show the newly created reminder immediately, including future-dated items.
+ view=reminder.date===localDate()?'today':'upcoming';
+ save();
+ render();
+ if(cloudReady){
+  try{
+   await cloudCreate(reminder);
+   voiceReply('Done. I saved “'+reminder.title+'” for '+fmtDate(reminder.date)+' at '+voiceFormatTime(reminder.time)+'.'+(reminder.recurrence_rule!=='none'?' It will repeat '+reminder.recurrence_rule+'.':''));
+  }catch(error){
+   reminder._dirty=true;
+   save();
+   console.error('Voice reminder cloud sync failed',error);
+   voiceReply('I added it on this device, but cloud saving failed. I will retry syncing it.');
+  }
+ }else{
+  voiceReply('Saved on this device. It will sync when the cloud connection is available.');
+ }
 }
 function voiceBeginCreate(text){
  let date=voiceParseDate(text);const timeInfo=voiceParseTime(text),repeat=voiceRepeat(text),title=voiceCleanTitle(text);
