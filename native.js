@@ -1,7 +1,7 @@
 import { PushNotifications } from '@capacitor/push-notifications';
 
 const SOUND_OPTIONS = {
-  default: { channelId: 'reminders_default', name: 'Default sound', sound: undefined },
+  default: { channelId: 'reminders_default', name: 'Default sound' },
   chime: { channelId: 'reminders_chime', name: 'Soft chime', sound: 'remind_chime' },
   bell: { channelId: 'reminders_bell', name: 'Classic bell', sound: 'remind_bell' },
   digital: { channelId: 'reminders_digital', name: 'Digital tone', sound: 'remind_digital' }
@@ -9,7 +9,8 @@ const SOUND_OPTIONS = {
 
 let token = localStorage.getItem('remind-native-fcm-token') || '';
 let onToken = null;
-let ready = false;\nlet tokenResolve = null;\nlet tokenReject = null;
+let ready = false;
+let tokenWaiter = null;
 
 function selectedSound() {
   const key = localStorage.getItem('remind-native-sound') || 'default';
@@ -33,8 +34,12 @@ async function createChannels() {
 
 async function register() {
   let permission = await PushNotifications.checkPermissions();
-  if (permission.receive !== 'granted') permission = await PushNotifications.requestPermissions();
-  if (permission.receive !== 'granted') throw new Error('Notification permission was not granted.');
+  if (permission.receive !== 'granted') {
+    permission = await PushNotifications.requestPermissions();
+  }
+  if (permission.receive !== 'granted') {
+    throw new Error('Notification permission was not granted.');
+  }
   await createChannels();
   await PushNotifications.register();
 }
@@ -45,25 +50,61 @@ async function initialize(options = {}) {
     if (token && onToken) await onToken(token, SOUND_OPTIONS[selectedSound()].channelId);
     return { token, sound: selectedSound() };
   }
+
   await PushNotifications.addListener('registration', async result => {
     token = result.value;
     localStorage.setItem('remind-native-fcm-token', token);
-    try {\n      if (onToken) await onToken(token, SOUND_OPTIONS[selectedSound()].channelId);\n      if (tokenResolve) { tokenResolve(token); tokenResolve = null; tokenReject = null; }\n    } catch (error) {\n      if (tokenReject) { tokenReject(error); tokenResolve = null; tokenReject = null; }\n      throw error;\n    }
+    try {
+      if (onToken) await onToken(token, SOUND_OPTIONS[selectedSound()].channelId);
+      if (tokenWaiter) {
+        clearTimeout(tokenWaiter.timer);
+        tokenWaiter.resolve(token);
+        tokenWaiter = null;
+      }
+    } catch (error) {
+      if (tokenWaiter) {
+        clearTimeout(tokenWaiter.timer);
+        tokenWaiter.reject(error);
+        tokenWaiter = null;
+      }
+      console.error('Could not save the native notification token', error);
+    }
   });
+
   await PushNotifications.addListener('registrationError', error => {
     console.error('Native push registration failed', error);
-    window.dispatchEvent(new CustomEvent('remind-native-error', { detail: 'Could not register this device for background notifications.' }));
+    const message = error?.error || 'Could not register this device for background notifications.';
+    if (tokenWaiter) {
+      clearTimeout(tokenWaiter.timer);
+      tokenWaiter.reject(new Error(message));
+      tokenWaiter = null;
+    }
+    window.dispatchEvent(new CustomEvent('remind-native-error', { detail: message }));
   });
+
   await PushNotifications.addListener('pushNotificationReceived', notification => {
     window.dispatchEvent(new CustomEvent('remind-native-notification', { detail: notification }));
   });
+
   await PushNotifications.addListener('pushNotificationActionPerformed', action => {
     const url = action.notification?.data?.url;
     if (url) window.location.href = url;
   });
+
   ready = true;
+  const tokenPromise = new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      if (tokenWaiter) {
+        tokenWaiter = null;
+        reject(new Error('Firebase did not return a device token. Check the Android notification setup.'));
+      }
+    }, 20000);
+    tokenWaiter = { resolve, reject, timer };
+  });
+
   await register();
-  return { token, sound: selectedSound() };
+  const registeredToken = await tokenPromise;
+  return { token: registeredToken, sound: selectedSound() };
 }
 
 async function setSound(key) {
