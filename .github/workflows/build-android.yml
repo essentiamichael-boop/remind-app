@@ -2,23 +2,6 @@ name: Build Remind Android APK
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - 'index.html'
-      - 'app.js'
-      - 'native.js'
-      - 'native-loader.js'
-      - 'scripts/**'
-      - 'styles.css'
-      - 'manifest.json'
-      - 'sw.js'
-      - 'icon.svg'
-      - 'package.json'
-      - 'capacitor.config.json'
-      - 'google-services.json'
-      - '.github/workflows/build-android.yml'
-
 permissions:
   contents: read
 
