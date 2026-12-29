@@ -8,7 +8,7 @@ function response(data, status, origin) {
     headers: {
       'Content-Type': 'application/json; charset=utf-8',
       'Cache-Control': 'no-store',
-      'Access-Control-Allow-Origin': origin || ALLOWED_ORIGIN,
+      'Access-Control-Allow-Origin': '*',
       'Access-Control-Allow-Methods': 'GET,POST,PATCH,DELETE,OPTIONS',
       'Access-Control-Allow-Headers': 'Content-Type,Authorization',
       'Vary': 'Origin'
@@ -41,6 +41,29 @@ function uint32(value) {
 }
 async function sha256(value) {
   return new Uint8Array(await crypto.subtle.digest('SHA-256', bytes(value)));
+}
+
+async function resolveOwner(env,identityId) {
+ const row=await env.DB.prepare('SELECT owner_id FROM identity_links WHERE identity_id=?').bind(identityId).first();
+ return row?.owner_id||identityId;
+}
+async function createDeviceLinkCode(env,ownerId) {
+ const code=base64url(crypto.getRandomValues(new Uint8Array(9)));
+ const hash=base64url(await sha256(code));
+ const expires=new Date(Date.now()+600000).toISOString();
+ await env.DB.prepare('DELETE FROM device_link_codes WHERE owner_id=? OR expires_at<? OR used_at IS NOT NULL').bind(ownerId,new Date().toISOString()).run();
+ await env.DB.prepare('INSERT INTO device_link_codes (code_hash,owner_id,expires_at) VALUES (?,?,?)').bind(hash,ownerId,expires).run();
+ return code;
+}
+async function redeemDeviceLinkCode(env,identityId,code) {
+ if(typeof code!=='string'||!/^[A-Za-z0-9_-]{12}$/.test(code)) return response({error:'Invalid linking code.'},400);
+ const existing=await env.DB.prepare('SELECT owner_id FROM identity_links WHERE identity_id=?').bind(identityId).first();
+ if(existing) return response({error:'This device is already linked.'},409);
+ const hash=base64url(await sha256(code)), now=new Date().toISOString();
+ const claimed=await env.DB.prepare('UPDATE device_link_codes SET used_at=CURRENT_TIMESTAMP WHERE code_hash=? AND used_at IS NULL AND expires_at>? RETURNING owner_id').bind(hash,now).first();
+ if(!claimed) return response({error:'The linking code is invalid, expired, or already used.'},400);
+ await env.DB.prepare('INSERT INTO identity_links (identity_id,owner_id) VALUES (?,?)').bind(identityId,claimed.owner_id).run();
+ return response({ok:true});
 }
 async function authenticate(request) {
   const header = request.headers.get('Authorization') || '';
@@ -108,6 +131,38 @@ async function sendWebPush(subscription, payload, env) {
     body
   });
 }
+
+let fcmCache=null;
+async function getFcmAccessToken(env) {
+ if(fcmCache&&fcmCache.expiry>Date.now()+60000) return fcmCache.token;
+ if(!env.FCM_SERVICE_ACCOUNT_JSON) throw new Error('Native push is not configured.');
+ const service=JSON.parse(env.FCM_SERVICE_ACCOUNT_JSON), now=Math.floor(Date.now()/1000);
+ const enc=o=>base64url(bytes(JSON.stringify(o)));
+ const unsigned=enc({alg:'RS256',typ:'JWT'})+'.'+enc({iss:service.client_email,scope:'https://www.googleapis.com/auth/firebase.messaging',aud:'https://oauth2.googleapis.com/token',iat:now,exp:now+3600});
+ const pem=service.private_key.replace('-----BEGIN PRIVATE KEY-----','').replace('-----END PRIVATE KEY-----','').split(String.fromCharCode(10)).join('').split(String.fromCharCode(13)).join('').replaceAll(' ','');
+ const key=await crypto.subtle.importKey('pkcs8',Uint8Array.from(atob(pem),c=>c.charCodeAt(0)),{name:'RSASSA-PKCS1-v1_5',hash:'SHA-256'},false,['sign']);
+ const sig=new Uint8Array(await crypto.subtle.sign('RSASSA-PKCS1-v1_5',key,bytes(unsigned)));
+ const form=new URLSearchParams({grant_type:'urn:ietf:params:oauth:grant-type:jwt-bearer',assertion:unsigned+'.'+base64url(sig)});
+ const res=await fetch('https://oauth2.googleapis.com/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:form});
+ const data=await res.json();
+ if(!res.ok||!data.access_token) throw new Error('Firebase authentication failed.');
+ fcmCache={token:data.access_token,expiry:Date.now()+Number(data.expires_in||3600)*1000};
+ return fcmCache.token;
+}
+async function sendFcm(env,device,payload) {
+ const service=JSON.parse(env.FCM_SERVICE_ACCOUNT_JSON||'{}'), access=await getFcmAccessToken(env);
+ return fetch('https://fcm.googleapis.com/v1/projects/'+encodeURIComponent(service.project_id)+'/messages:send',{method:'POST',headers:{Authorization:'Bearer '+access,'Content-Type':'application/json'},body:JSON.stringify({message:{token:device.token,notification:{title:payload.title,body:payload.body},data:{url:payload.url||'https://essentiamichael-boop.github.io/remind-app/',id:payload.id||''},android:{priority:'HIGH',notification:{channel_id:device.channel_id||'reminders_default'}}}})});
+}
+async function subscribeNative(request,env,ownerId) {
+ const body=await request.json();
+ if(typeof body.token!=='string'||body.token.length<40||body.token.length>4096) return response({error:'Invalid native token.'},400);
+ const allowed=['reminders_default','reminders_chime','reminders_bell','reminders_digital'];
+ const channel=allowed.includes(body.channelId)?body.channelId:'reminders_default';
+ const id=base64url(await sha256(body.token));
+ await env.DB.prepare('INSERT INTO native_push_tokens (id,owner_id,token,channel_id) VALUES (?,?,?,?) ON CONFLICT(token) DO UPDATE SET owner_id=excluded.owner_id,channel_id=excluded.channel_id,updated_at=CURRENT_TIMESTAMP').bind(id,ownerId,body.token,channel).run();
+ return response({ok:true});
+}
+
 async function getReminders(env,ownerId) {
   const result = await env.DB.prepare(
     'SELECT id,title,description,scheduled_at,timezone,status,source FROM reminders WHERE owner_id=? ORDER BY scheduled_at'
@@ -152,59 +207,68 @@ async function subscribe(request, env, ownerId) {
   return response({ ok: true });
 }
 async function scheduledDispatch(env) {
-  const now = new Date().toISOString();
-  const staleBefore = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-  await env.DB.prepare("UPDATE reminders SET notified_at=? WHERE status='pending' AND notified_at IS NULL AND scheduled_at<?").bind(now,staleBefore).run();
-  const due = await env.DB.prepare(
-    "SELECT id,owner_id,title,description,scheduled_at FROM reminders WHERE status='pending' AND notified_at IS NULL AND scheduled_at<=? AND scheduled_at>=? ORDER BY scheduled_at LIMIT 1"
-  ).bind(now,staleBefore).all();
-  for (const reminder of due.results || []) {
-    const next = await env.DB.prepare(
-      'SELECT id,endpoint,p256dh,auth FROM push_subscriptions WHERE owner_id=? AND id NOT IN (SELECT subscription_id FROM push_deliveries WHERE owner_id=? AND reminder_id=?) LIMIT 1'
-    ).bind(reminder.owner_id,reminder.owner_id,reminder.id).first();
-    if (!next) {
-      const total = await env.DB.prepare('SELECT COUNT(*) AS count FROM push_subscriptions WHERE owner_id=?').bind(reminder.owner_id).first();
-      if (total && total.count > 0) await env.DB.prepare('UPDATE reminders SET notified_at=? WHERE owner_id=? AND id=?').bind(now,reminder.owner_id,reminder.id).run();
-      continue;
-    }
-    try {
-      const result = await sendWebPush(next, {
-        title: 'Reminder',
-        body: reminder.title,
-        url: 'https://essentiamichael-boop.github.io/remind-app/',
-        id: reminder.id,
-        tag: 'remind-' + reminder.id
-      }, env);
-      if (result.status === 404 || result.status === 410) {
-        await env.DB.prepare('DELETE FROM push_subscriptions WHERE id=?').bind(next.id).run();
-        continue;
-      }
-      if (result.status < 200 || result.status >= 300) continue;
-      await env.DB.prepare('INSERT OR IGNORE INTO push_deliveries (owner_id,reminder_id,subscription_id) VALUES (?,?,?)').bind(reminder.owner_id,reminder.id,next.id).run();
-      const remaining = await env.DB.prepare(
-        'SELECT COUNT(*) AS count FROM push_subscriptions WHERE owner_id=? AND id NOT IN (SELECT subscription_id FROM push_deliveries WHERE owner_id=? AND reminder_id=?)'
-      ).bind(reminder.owner_id,reminder.owner_id,reminder.id).first();
-      if (remaining && remaining.count === 0) await env.DB.prepare('UPDATE reminders SET notified_at=? WHERE owner_id=? AND id=?').bind(now,reminder.owner_id,reminder.id).run();
-    } catch (error) {
-      console.error('Push delivery failed', error);
-    }
+ const now=new Date().toISOString(), stale=new Date(Date.now()-86400000).toISOString();
+ await env.DB.prepare("UPDATE reminders SET notified_at=? WHERE status='pending' AND notified_at IS NULL AND scheduled_at<?").bind(now,stale).run();
+ const due=await env.DB.prepare("SELECT id,owner_id,title FROM reminders WHERE status='pending' AND notified_at IS NULL AND scheduled_at<=? AND scheduled_at>=? ORDER BY scheduled_at LIMIT 1").bind(now,stale).all();
+ for(const reminder of due.results||[]) {
+  const web=await env.DB.prepare('SELECT id,endpoint,p256dh,auth FROM push_subscriptions WHERE owner_id=? AND id NOT IN (SELECT subscription_id FROM push_deliveries WHERE owner_id=? AND reminder_id=?) LIMIT 1').bind(reminder.owner_id,reminder.owner_id,reminder.id).first();
+  const native=web?null:await env.DB.prepare("SELECT id,token,channel_id FROM native_push_tokens WHERE owner_id=? AND ('native:'||id) NOT IN (SELECT subscription_id FROM push_deliveries WHERE owner_id=? AND reminder_id=?) LIMIT 1").bind(reminder.owner_id,reminder.owner_id,reminder.id).first();
+  if(!web&&!native) {
+   const total=await env.DB.prepare('SELECT (SELECT COUNT(*) FROM push_subscriptions WHERE owner_id=?) + (SELECT COUNT(*) FROM native_push_tokens WHERE owner_id=?) AS count').bind(reminder.owner_id,reminder.owner_id).first();
+   if(total&&total.count>0) await env.DB.prepare('UPDATE reminders SET notified_at=? WHERE owner_id=? AND id=?').bind(now,reminder.owner_id,reminder.id).run();
+   continue;
   }
+  try {
+   let sent, deliveryId;
+   const payload={title:'Reminder',body:reminder.title,url:'https://essentiamichael-boop.github.io/remind-app/',id:reminder.id};
+   if(web) { sent=await sendWebPush(web,{...payload,tag:'remind-'+reminder.id},env); deliveryId=web.id; if(sent.status===404||sent.status===410){await env.DB.prepare('DELETE FROM push_subscriptions WHERE id=?').bind(web.id).run();continue;} }
+   else { sent=await sendFcm(env,native,payload); deliveryId="native:"+native.id; if(sent.status===404||sent.status===400){await env.DB.prepare('DELETE FROM native_push_tokens WHERE id=?').bind(native.id).run();continue;} }
+   if(!sent.ok) continue;
+   await env.DB.prepare('INSERT OR IGNORE INTO push_deliveries (owner_id,reminder_id,subscription_id) VALUES (?,?,?)').bind(reminder.owner_id,reminder.id,deliveryId).run();
+   const left=await env.DB.prepare("SELECT (SELECT COUNT(*) FROM push_subscriptions WHERE owner_id=? AND id NOT IN (SELECT subscription_id FROM push_deliveries WHERE owner_id=? AND reminder_id=?)) + (SELECT COUNT(*) FROM native_push_tokens WHERE owner_id=? AND ('native:'||id) NOT IN (SELECT subscription_id FROM push_deliveries WHERE owner_id=? AND reminder_id=?)) AS count").bind(reminder.owner_id,reminder.owner_id,reminder.id,reminder.owner_id,reminder.owner_id,reminder.id).first();
+   if(left&&left.count===0) await env.DB.prepare('UPDATE reminders SET notified_at=? WHERE owner_id=? AND id=?').bind(now,reminder.owner_id,reminder.id).run();
+  } catch(error) { console.error('Push delivery failed',error); }
+ }
 }
 export default {
   async fetch(request, env, ctx) {
     const origin = request.headers.get('Origin') || '';
-    if (origin && origin !== ALLOWED_ORIGIN) return response({ error: 'Origin not allowed.' }, 403, ALLOWED_ORIGIN);
     if (request.method === 'OPTIONS') return response({ ok: true }, 200);
     const url = new URL(request.url);
     if (request.method === 'GET' && url.pathname === '/health') return response({ ok: true, service: 'remind-notifier', version: 1 });
     if (request.method === 'GET' && url.pathname === '/api/push/public-key') { const keys = await getVapidKeys(env); return response({ publicKey: keys.public_key }); }
+
+    if(request.method==='POST'&&url.pathname==='/api/device-link/code') {
+      const identityId=await authenticate(request); if(!identityId)return response({error:'Session expired.'},401);
+      const ownerId=await resolveOwner(env,identityId), code=await createDeviceLinkCode(env,ownerId);
+      return response({ok:true,code,expiresIn:600});
+    }
+    if(request.method==='POST'&&url.pathname==='/api/device-link/redeem') {
+      const identityId=await authenticate(request); if(!identityId)return response({error:'Session expired.'},401);
+      const body=await request.json(); return redeemDeviceLinkCode(env,identityId,body.code);
+    }
+    if(request.method==='POST'&&url.pathname==='/api/push/native-subscribe') {
+      const identityId=await authenticate(request); if(!identityId)return response({error:'Session expired.'},401);
+      return subscribeNative(request,env,await resolveOwner(env,identityId));
+    }
+    if(request.method==='POST'&&url.pathname==='/api/push/native-test') {
+      const identityId=await authenticate(request); if(!identityId)return response({error:'Session expired.'},401);
+      const ownerId=await resolveOwner(env,identityId);
+      const device=await env.DB.prepare('SELECT token,channel_id FROM native_push_tokens WHERE owner_id=? LIMIT 1').bind(ownerId).first();
+      if(!device)return response({error:'No native device registered.'},404);
+      try { const sent=await sendFcm(env,device,{title:'Remind is ready',body:'Your native notification setup is working.'}); if(!sent.ok)return response({error:'Firebase could not deliver the test notification.'},502); return response({ok:true,sent:1}); }
+      catch(e) { return response({error:e.message||'Native push is not configured.'},503); }
+    }
+
     if (request.method === 'POST' && url.pathname === '/api/push/subscribe') {
-      const ownerId = await authenticate(request);
+      const identityId = await authenticate(request);
+      const ownerId = identityId ? await resolveOwner(env,identityId) : null;
       if (!ownerId) return response({ error: 'Your app session has expired. Reopen the app and try again.' }, 401);
       return subscribe(request,env,ownerId);
     }
     if (request.method === 'DELETE' && url.pathname === '/api/push/subscribe') {
-      const ownerId = await authenticate(request);
+      const identityId = await authenticate(request);
+      const ownerId = identityId ? await resolveOwner(env,identityId) : null;
       if (!ownerId) return response({ error: 'Your app session has expired.' }, 401);
       const body = await request.json();
       if (typeof body.endpoint !== 'string') return response({ error: 'Subscription endpoint is required.' }, 400);
@@ -212,20 +276,23 @@ export default {
       return response({ ok: true });
     }
     if (url.pathname === '/api/reminders') {
-      const ownerId = await authenticate(request);
+      const identityId = await authenticate(request);
+      const ownerId = identityId ? await resolveOwner(env,identityId) : null;
       if (!ownerId) return response({ error: 'Your app session has expired. Reopen the app and try again.' }, 401);
       if (request.method === 'GET') return getReminders(env,ownerId);
       if (request.method === 'POST') return writeReminder(request,env,ownerId,null);
     }
     if (url.pathname.startsWith('/api/reminders/')) {
-      const ownerId = await authenticate(request);
+      const identityId = await authenticate(request);
+      const ownerId = identityId ? await resolveOwner(env,identityId) : null;
       if (!ownerId) return response({ error: 'Your app session has expired. Reopen the app and try again.' }, 401);
       const id = decodeURIComponent(url.pathname.slice('/api/reminders/'.length));
       if (request.method === 'PATCH') return writeReminder(request,env,ownerId,id);
       if (request.method === 'DELETE') return deleteReminder(env,ownerId,id);
     }
     if (request.method === 'POST' && url.pathname === '/api/push/test') {
-      const ownerId = await authenticate(request);
+      const identityId = await authenticate(request);
+      const ownerId = identityId ? await resolveOwner(env,identityId) : null;
       if (!ownerId) return response({ error: 'Your app session has expired.' }, 401);
       const subs = await env.DB.prepare('SELECT id,endpoint,p256dh,auth FROM push_subscriptions WHERE owner_id=? LIMIT 1').bind(ownerId).all();
       let sent = 0;
