@@ -41,10 +41,15 @@ function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':
 function openModal(reminder=null){editingId=reminder?reminder.id:null;const modal=$('#modal');const f=$('#reminderForm');modal.querySelector('.modal-head h2').textContent=editingId?'Edit reminder':'New reminder';f.querySelector('button[type="submit"]').textContent=editingId?'Save changes':'Save reminder';modal.classList.remove('hidden');f.elements.namedItem('title').value=reminder?.title||'';f.elements.namedItem('description').value=reminder?.description||'';f.elements.namedItem('date').value=reminder?.date||localDate();f.elements.namedItem('time').value=reminder?.time||'09:00';f.elements.namedItem('title').focus()}
 function closeModal(){$('#modal').classList.add('hidden')}
 async function notifierRequest(path,options={}){
- const token=await account.createJWT({duration:3600});
+ const token=await Promise.race([account.createJWT({duration:3600}),new Promise((_,reject)=>setTimeout(()=>reject(new Error('Cloud session timed out. Check your connection and try again.')),12000))]);
  if(!token||!token.jwt)throw new Error('Could not create a secure cloud session. Reopen the app and try again.');
  const headers={...(options.headers||{}),Authorization:'Bearer '+token.jwt,'Content-Type':'application/json'};
- const res=await fetch(NOTIFIER_API+path,{...options,headers});
+ const controller=new AbortController();
+ const requestTimer=setTimeout(()=>controller.abort(),12000);
+ let res;
+ try{res=await fetch(NOTIFIER_API+path,{...options,headers,signal:controller.signal})}
+ catch(error){if(error.name==='AbortError')throw new Error('Cloud request timed out. The deletion is queued and will retry.');throw error}
+ finally{clearTimeout(requestTimer)}
  let data={};try{data=await res.json()}catch(error){}
  if(!res.ok)throw new Error(data.error||'Notification service request failed ('+res.status+').');
  return data;
@@ -181,8 +186,8 @@ document.addEventListener('click',async e=>{
   const id=del.dataset.delete;
   if(!deletedIds.includes(id)){deletedIds.push(id);saveDeleted()}
   reminders=reminders.filter(x=>x.id!==id);save();render();
-  if(cloudReady){try{await cloudDelete(id);toast('Reminder deleted')}catch(err){console.error(err);toast('Deleted here; cloud sync will retry')}}
-  else toast('Reminder deleted');
+  toast(cloudReady?'Deleting from your other devices…':'Reminder deleted');
+  if(cloudReady){try{await cloudDelete(id);toast('Reminder deleted from all devices')}catch(err){console.error(err);toast('Deleted here; cloud sync will retry')}}
  }
 });
 document.querySelectorAll('.nav-item[data-view]').forEach(b=>b.addEventListener('click',()=>{view=b.dataset.view;render();setSidebarOpen(false)}));
