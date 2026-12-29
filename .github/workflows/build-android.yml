@@ -7,6 +7,8 @@ on:
     paths:
       - 'index.html'
       - 'app.js'
+      - 'native.js'
+      - 'scripts/**'
       - 'styles.css'
       - 'manifest.json'
       - 'icon.svg'
@@ -54,6 +56,9 @@ jobs:
 
       - name: Sync web app into Android project
         run: npx cap sync android
+
+      - name: Generate bundled notification sounds
+        run: node scripts/generate-sounds.mjs
 
       - name: Build debug APK
         working-directory: android
