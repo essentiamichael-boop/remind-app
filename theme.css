@@ -1,0 +1,133 @@
+/* Remind UI theme. Loaded after styles.css; remove the link in index.html to undo. */
+@import url('https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap');
+
+:root{--bg:#eef3ff;--surface:#fff;--text:#17163a;--muted:#6b6f92;--line:#e4e8f6;--accent:#4a3fd1;--accent2:#ecebff;--sky:#1677d9;
+--grad:linear-gradient(145deg,#1b0f9c 0%,#3a2bbd 55%,#5a4bd8 100%);--shadow:0 10px 30px rgba(45,38,130,.09);--ease:cubic-bezier(.22,1,.36,1)}
+body.dark{--bg:#0d0c22;--surface:#181736;--text:#f3f3ff;--muted:#a9abd0;--line:#2c2b55;--accent:#8f86ff;--accent2:#2a2760;--sky:#63b3ff;--shadow:0 12px 34px rgba(0,0,0,.35)}
+html{-webkit-tap-highlight-color:transparent}
+body,button,input,textarea,select,h1,h2,.brand,.stat-card strong,.modal h2,.section-heading h2,.welcome-row h1{font-family:'Montserrat',system-ui,sans-serif}
+body{transition:background-color .35s,color .35s}
+:focus-visible{outline:3px solid #4facfe;outline-offset:2px}
+
+/* sidebar */
+.sidebar{border-right:0;box-shadow:var(--shadow);position:sticky;top:0;height:100vh;height:100dvh;overflow-y:auto}
+.brand-mark{background:var(--grad);box-shadow:0 8px 18px #3a2bbd44}
+.nav-item{position:relative;transition:background-color .25s,color .25s}
+.nav-item.active,.nav-item:hover{background:var(--accent2);color:var(--accent)}
+.nav-item.active::after{content:'';position:absolute;right:0;top:12px;bottom:12px;width:4px;border-radius:4px;background:var(--accent)}
+.nav-item span{font-size:0;height:20px;flex:none}
+.nav-item span::before{content:'';display:block;width:20px;height:20px;background:currentColor;-webkit-mask:var(--icon) center/contain no-repeat;mask:var(--icon) center/contain no-repeat}
+.nav-item[data-view=today]{--icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z'/%3E%3C/svg%3E")}
+.nav-item[data-view=upcoming]{--icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Crect x='3' y='5' width='18' height='16' rx='3'/%3E%3Cpath d='M8 3v4M16 3v4M3 11h18'/%3E%3C/svg%3E")}
+.nav-item[data-view=completed]{--icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M8 12l3 3 5-6'/%3E%3C/svg%3E")}
+.nav-item[data-view=settings]{--icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M4 7h9M19 7h1M4 17h1M11 17h9'/%3E%3Ccircle cx='16' cy='7' r='3'/%3E%3Ccircle cx='8' cy='17' r='3'/%3E%3C/svg%3E")}
+.avatar{background:var(--grad);color:#fff}
+
+/* top bar and buttons */
+.topbar{background:transparent;border-bottom:0}
+.date-pill,.theme-btn,.mobile-menu{background:var(--surface);border:0;box-shadow:var(--shadow)}
+.primary-btn{background:var(--grad);border-radius:14px;box-shadow:0 10px 22px #3a2bbd45;transition:box-shadow .25s,filter .25s,transform .25s var(--ease)}
+.secondary-btn{border-radius:12px;transition:border-color .25s,background-color .25s}
+.secondary-btn:hover{border-color:var(--accent)}
+.text-btn{color:var(--accent)}
+.content{width:100%;padding-top:14px}
+
+/* hero */
+.welcome-row{background:var(--grad);color:#fff;border-radius:28px;padding:30px 32px;margin-bottom:20px;position:relative;overflow:hidden;box-shadow:0 18px 38px #2b1fa440}
+.welcome-row::before,.welcome-row::after{content:'';position:absolute;border-radius:50%;background:#ffffff12;pointer-events:none}
+.welcome-row::before{width:240px;height:240px;right:-60px;top:-110px}
+.welcome-row::after{width:150px;height:150px;right:110px;bottom:-95px}
+.welcome-row>div{position:relative;z-index:1}
+.welcome-row .eyebrow,.welcome-row .subhead{color:#d9d6ff}
+.welcome-row h1{letter-spacing:-.8px;line-height:1.3}
+.welcome-row h1 span{color:#c9c5ff}
+.welcome-orb{background:#ffffff1f;color:#fff;flex:none}
+
+/* stat tiles */
+.stats-grid{margin-bottom:38px}
+.stat-card{border:0;border-radius:22px;color:#fff;background:linear-gradient(145deg,#4a3fd1,#5b4fdb);box-shadow:0 14px 28px #3a2bbd33;display:flex;flex-direction:column}
+.stat-card:nth-child(2){background:linear-gradient(145deg,#0f63b8,#1677d9)}
+.stat-card:nth-child(3){background:linear-gradient(145deg,#2a1c9e,#3d2fb8)}
+.stat-top,.stat-card small{color:#fff}
+.stat-icon,.stat-icon.purple,.stat-icon.blue,.stat-icon.green{background:#ffffff26;color:#fff;flex:none}
+.stat-card strong{font-size:34px}
+
+/* reminders as a timeline */
+.section-heading h2{letter-spacing:-.4px}
+.reminder-list{position:relative;gap:13px}
+.reminder-list:has(.reminder-card){padding-left:22px}
+.reminder-list:has(.reminder-card)::before{content:'';position:absolute;left:5px;top:10px;bottom:10px;width:2px;background:linear-gradient(#4facfe,#4a3fd1);border-radius:2px;opacity:.45}
+.reminder-card{position:relative;border:0;border-radius:20px;animation:none;transition:box-shadow .25s,transform .25s var(--ease)}
+.reminder-card::before{content:'';position:absolute;left:-21px;top:calc(50% - 6px);width:8px;height:8px;border:2px solid var(--accent);background:var(--bg);border-radius:50%}
+.reminder-card.overdue{border-left:0;box-shadow:inset 4px 0 #d97706,var(--shadow)}
+.reminder-card.overdue::before{border-color:#d97706;background:#d97706}
+.check{width:26px;height:26px;border-radius:50%;border-width:2px;transition:border-color .2s,background-color .2s}
+.check:hover{border-color:var(--accent)}
+.edit-btn,.delete-btn{width:34px;height:34px;padding:0;border-radius:11px;flex:none;transition:background-color .2s,color .2s}
+.edit-btn:hover,.delete-btn:hover{background:var(--accent2)}
+.reminder-main strong{font-weight:700;overflow-wrap:anywhere}
+.empty-state{border:0;border-radius:24px;box-shadow:var(--shadow)}
+
+/* settings */
+.settings-panel{border:0;border-radius:24px;box-shadow:var(--shadow)}
+.settings-panel>.section-heading{margin-bottom:0}
+body[data-view=settings] .content>.section-heading{display:none}
+.link-code-input{max-width:100%}
+
+/* dialog: eases in and out */
+.modal-backdrop{background:#0f0a4b80;visibility:visible;opacity:1;transition:opacity .25s,visibility 0s}
+.modal-backdrop.hidden{display:grid!important;visibility:hidden;opacity:0;pointer-events:none;transition:opacity .25s,visibility 0s .25s}
+.modal{border-radius:28px;animation:none;transition:transform .35s var(--ease);max-height:100%;overflow-y:auto}
+.modal-backdrop.hidden .modal{transform:translateY(32px) scale(.97)}
+.modal input,.modal textarea{border-radius:14px;min-width:0;transition:border-color .2s,box-shadow .2s}
+.modal input:focus,.modal textarea:focus{box-shadow:0 0 0 4px #4a3fd126}
+body.dark input,body.dark select{color-scheme:dark}
+.toast{border-radius:14px;background:#1d1763;transition:opacity .3s,transform .35s var(--ease);width:max-content;max-width:calc(100% - 32px);text-align:center}
+
+/* page entrance, only when the view changes */
+@keyframes enter{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+.view-enter .welcome-row,.view-enter .stats-grid,.view-enter .reminder-card,.view-enter .empty-state,.view-enter .settings-panel{animation:enter .45s var(--ease) both}
+.view-enter .stats-grid{animation-delay:.05s}
+.view-enter .reminder-card{animation-delay:.1s}
+.view-enter .reminder-card:nth-child(2){animation-delay:.14s}
+.view-enter .reminder-card:nth-child(3){animation-delay:.18s}
+.view-enter .reminder-card:nth-child(n+4){animation-delay:.22s}
+::view-transition-group(*){animation-duration:.35s;animation-timing-function:var(--ease)}
+
+.tabbar{display:none}
+
+@media(max-width:650px){
+.sidebar{position:fixed;height:auto;width:240px;left:0;transform:translateX(-105%);visibility:hidden;transition:transform .35s var(--ease),visibility 0s .35s}
+.sidebar.open{left:0;transform:none;visibility:visible;transition:transform .35s var(--ease)}
+.sidebar-overlay{display:block;left:0;background:#0f0a4b66;opacity:0;pointer-events:none;transition:opacity .3s}
+.sidebar-overlay.show{opacity:1;pointer-events:auto}
+.topbar{padding:0 16px}
+.breadcrumb{min-width:0;font-size:12px}.breadcrumb span{padding:0 5px}
+.content{padding:6px 16px 190px}
+.welcome-row{padding:24px 20px;border-radius:26px;margin-bottom:14px}
+.welcome-orb{display:none}
+.welcome-row h1{font-size:23px}
+.stats-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin-bottom:30px}
+.stat-card{padding:13px 10px;border-radius:18px}
+.stat-top{align-items:flex-start;flex-direction:column-reverse;gap:8px;font-size:10px}
+.stat-card strong{font-size:27px;margin:8px 0 3px}
+.reminder-card{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;column-gap:10px;row-gap:8px;padding:15px 12px}
+.check{grid-column:1;grid-row:1/3}
+.reminder-main{grid-column:2;grid-row:1}
+.reminder-time{grid-column:2/5;grid-row:2;white-space:normal;font-size:11px;font-weight:600;color:var(--sky)}
+.edit-btn{grid-column:3;grid-row:1}.delete-btn{grid-column:4;grid-row:1}
+.reminder-main strong{font-size:13px}.reminder-main p{font-size:11px;line-height:1.5}
+.settings-panel{padding:20px}
+.form-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.modal-backdrop{place-items:end center;padding:0}
+.modal{width:100%;max-height:92dvh;border-radius:30px 30px 0 0;padding:24px 20px calc(24px + env(safe-area-inset-bottom))}
+.modal-backdrop.hidden .modal{transform:translateY(100%)}
+#addBtn{position:fixed;right:16px;bottom:calc(92px + env(safe-area-inset-bottom));z-index:5;padding:15px 20px;border-radius:30px;font-size:13px}
+.top-actions{margin-left:auto}
+.tabbar{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));position:fixed;z-index:6;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));padding:7px;border-radius:26px;background:var(--surface);box-shadow:0 14px 40px #1b0f9c33}
+.tabbar .nav-item{flex-direction:column;justify-content:center;gap:4px;padding:8px 0;font-size:10px;border-radius:19px;text-align:center}
+.tabbar .nav-item.active::after{display:none}
+.toast{bottom:calc(160px + env(safe-area-inset-bottom))}
+}
+@media(max-width:360px){.stats-grid{gap:6px}.stat-card{padding:11px 8px}.stat-top,.stat-card small{font-size:9px}.modal .form-grid{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
