@@ -11,3 +11,5 @@ button,input,textarea{font:inherit}button{cursor:pointer}.app-shell{min-height:1
 .link-code{font:700 17px monospace;letter-spacing:2px;color:var(--accent);background:var(--accent2);padding:10px 13px;border-radius:9px;margin-top:10px;display:inline-block;user-select:all}.link-code-input{display:block;margin-top:10px;width:min(100%,260px);padding:11px 12px;border:1px solid var(--line);border-radius:9px;background:var(--bg);color:var(--text);font:700 15px monospace;letter-spacing:1.5px;text-transform:none}.setting-row select.secondary-btn{min-width:150px;cursor:pointer}
 
 .reminder-card.overdue{border-left:3px solid #d97706}.reminder-card.overdue .reminder-time{color:#b45309;font-weight:700}body.dark .reminder-card.overdue .reminder-time{color:#fbbf24}
+
+.modal select{display:block;width:100%;margin-top:8px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--text);outline:none;font-size:13px}.modal select:focus{border-color:var(--accent)}
