@@ -130,6 +130,7 @@ async function connectCloud(){
   setCloudStatus('Connected. Your reminders are saved privately in the cloud.');
   render();
   syncExistingPushSubscription().catch(error=>console.warn('Push subscription refresh is pending',error));
+  syncNativePushToken().catch(error=>console.warn('Native push token refresh is pending',error));
  }catch(error){
   cloudReady=false;
   console.error('Cloud connection failed',error);
@@ -180,6 +181,12 @@ $('#viewAllBtn').onclick=()=>{view='upcoming';render()};
 function toggleTheme(){document.body.classList.toggle('dark');localStorage.setItem('remind-theme',document.body.classList.contains('dark')?'dark':'light')}
 $('#themeBtn').onclick=toggleTheme;$('#settingsTheme').onclick=toggleTheme;if(localStorage.getItem('remind-theme')==='dark')document.body.classList.add('dark');
 const isNativeApp=()=>location.hostname==='localhost'||location.protocol==='capacitor:'||!!window.Capacitor?.isNativePlatform?.();
+async function syncNativePushToken(){
+ if(!isNativeApp()||!cloudReady||!window.remindNative?.getToken?.())return;
+ const token=window.remindNative.getToken();
+ const channelId='reminders_'+(window.remindNative.getSound?.()||'default');
+ await notifierRequest('/api/push/native-subscribe',{method:'POST',body:JSON.stringify({token,channelId})});
+}
 if(isNativeApp()){$('#linkCodeRow')?.classList.add('hidden');$('#linkDeviceRow')?.classList.remove('hidden');$('#nativeSoundRow')?.classList.remove('hidden')}
 $('#generateLinkCodeBtn')?.addEventListener('click',async()=>{
  const button=$('#generateLinkCodeBtn');button.disabled=true;button.textContent='Generating…';
@@ -210,6 +217,7 @@ $('#linkDeviceBtn')?.addEventListener('click',async()=>{
 window.addEventListener('remind-native-ready',()=>{
  if(!isNativeApp())return;
  $('#nativeSoundRow')?.classList.remove('hidden');
+ syncNativePushToken().catch(error=>console.warn('Native push token refresh is pending',error));
  $('#linkCodeRow')?.classList.add('hidden');
  $('#linkDeviceRow')?.classList.remove('hidden');
  const picker=$('#nativeSoundSelect');
