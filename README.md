@@ -9,7 +9,7 @@ A responsive, installable personal reminder app hosted on GitHub Pages.
 - Local-device storage with private cloud synchronization.
 - Appwrite anonymous sessions (no sign-up screen) for device identity.
 - Cloudflare Worker API derives the owner from a validated Appwrite JWT; the browser cannot choose another user's owner ID.
-- Cloudflare D1 stores reminder records, push subscriptions, and delivery state.
+- Cloudflare D1 stores reminder records, browser push subscriptions, native FCM tokens, device-link codes, identity links, and delivery state.
 - Africa/Lagos time-zone handling.
 - PWA manifest, offline app-shell caching, and service-worker Web Push handling.
 - Mobile navigation with tap-away dismissal.
@@ -17,13 +17,13 @@ A responsive, installable personal reminder app hosted on GitHub Pages.
 
 ## Important status notes
 
-The app now has a deployed background push service and a one-minute scheduled dispatcher. A real device subscription and test alert still need to be verified on the target phone/browser before background delivery can be marked fully tested.
+The browser PWA's Web Push path has been tested on Android Chrome. The native Android FCM path is implemented in code but still needs the Firebase project configuration and service-account secret before a native test alert can be verified.
 
 A no-custom-connector fallback is implemented: ChatGPT can prepare a secure, validated app link that creates a reminder when the user opens it. This is a one-tap handoff, not a silent ChatGPT API action. A direct ChatGPT app/API connection is not yet enabled on this Free-plan setup.
 
 ## Data and privacy
 
-Appwrite anonymous authentication identifies the browser's private device account. The Worker validates the short-lived Appwrite JWT on every private API request and derives the owner ID from the verified account response; the client never submits an owner ID. Reminder data is stored in D1 under that verified owner ID. This is the server-side boundary that prevents one device account from reading or changing another account's reminders.
+Appwrite anonymous authentication identifies each device's private session. A one-time, expiring device-link code maps the Android session to the existing PWA owner so both installations use the same private reminders. The Worker validates the short-lived Appwrite JWT on every private API request and derives the owner ID from the verified account response; the client never submits an owner ID. Reminder data is stored in D1 under that verified owner ID. This is the server-side boundary that prevents one device account from reading or changing another account's reminders.
 
 The Appwrite reminder_db / reminders table created during the earlier build is retained but is no longer the active reminder store. It was empty during the migration and is left untouched as a legacy resource.
 
