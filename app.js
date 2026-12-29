@@ -178,6 +178,30 @@ $('#viewAllBtn').onclick=()=>{view='upcoming';render()};
 function toggleTheme(){document.body.classList.toggle('dark');localStorage.setItem('remind-theme',document.body.classList.contains('dark')?'dark':'light')}
 $('#themeBtn').onclick=toggleTheme;$('#settingsTheme').onclick=toggleTheme;if(localStorage.getItem('remind-theme')==='dark')document.body.classList.add('dark');
 const isNativeApp=()=>!!window.Capacitor?.isNativePlatform?.();
+$('#generateLinkCodeBtn')?.addEventListener('click',async()=>{
+ const button=$('#generateLinkCodeBtn');button.disabled=true;button.textContent='Generating…';
+ try{
+  const result=await notifierRequest('/api/device-link/code',{method:'POST',body:'{}'});
+  const output=$('#linkCodeValue');output.textContent=result.code;output.classList.remove('hidden');
+  button.textContent='Generate new code';
+  if(navigator.clipboard?.writeText)navigator.clipboard.writeText(result.code).catch(()=>{});
+  toast('Linking code generated. It expires in 10 minutes.');
+ }catch(error){toast(error.message||'Could not generate a linking code');button.textContent='Generate linking code'}
+ finally{button.disabled=false}
+});
+$('#linkDeviceBtn')?.addEventListener('click',async()=>{
+ const button=$('#linkDeviceBtn'),code=$('#linkCodeInput').value.trim();
+ if(!/^[A-Za-z0-9_-]{12}$/.test(code)){toast('Enter the complete 12-character linking code.');return}
+ button.disabled=true;button.textContent='Linking…';
+ try{
+  await notifierRequest('/api/device-link/redeem',{method:'POST',body:JSON.stringify({code})});
+  $('#linkCodeInput').value='';
+  toast('Device linked. Loading your shared reminders…');
+  cloudReady=false;
+  await connectCloud();
+ }catch(error){toast(error.message||'Could not link this device')}
+ finally{button.disabled=false;button.textContent='Link device'}
+});
 window.addEventListener('remind-native-ready',()=>{
  if(!isNativeApp())return;
  $('#nativeSoundRow')?.classList.remove('hidden');
