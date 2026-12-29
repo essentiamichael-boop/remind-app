@@ -287,7 +287,8 @@ setInterval(()=>{if(document.visibilityState==='visible'&&cloudReady&&Date.now()
 
 
 /* Remind voice and command assistant — deterministic, no AI service. */
-let voiceRecognition=null,voiceListening=false,voicePending=null;
+let voiceRecognition=null,voiceListening=false,voicePending=null,voiceLastReminderId=localStorage.getItem('remind-last-voice-id-v1')||null;
+function voiceRemember(reminder){if(!reminder)return;voiceLastReminderId=reminder.id;localStorage.setItem('remind-last-voice-id-v1',reminder.id)}
 function voicePanel(open){const panel=$('#voiceDialog');if(!panel)return;panel.classList.toggle('hidden',!open);if(open){$('#voiceInput')?.focus();if(!$('#voiceMessages').children.length)voiceAddMessage('assistant','Hi. I can create, find, reschedule, complete, cancel and repeat reminders. You can speak or type.')}else if(voiceListening&&voiceRecognition){try{voiceRecognition.stop()}catch(e){}}}
 function voiceAddMessage(role,message){const list=$('#voiceMessages'),item=document.createElement('div');item.className='voice-message '+role;item.textContent=message;list.append(item);list.scrollTop=list.scrollHeight}
 function voiceSpeak(message){if(!('speechSynthesis'in window)||!window.SpeechSynthesisUtterance)return;try{speechSynthesis.cancel();const utterance=new SpeechSynthesisUtterance(message);utterance.lang='en-NG';utterance.rate=1;utterance.pitch=1;speechSynthesis.speak(utterance)}catch(e){console.warn('Speech output unavailable',e)}}
@@ -340,7 +341,7 @@ function voiceFindReminder(query){
  if(!matches.length||matches.length>1&&matches[0].score===matches[1].score)return null;return matches[0].r;
 }
 async function voicePersist(reminder){
- reminders.push(reminder);save();render();
+ voiceRemember(reminder);reminders.push(reminder);save();render();
  if(cloudReady){try{await cloudCreate(reminder);voiceReply('Done. I saved “'+reminder.title+'” for '+fmtDate(reminder.date)+' at '+voiceFormatTime(reminder.time)+'.'+(reminder.recurrence_rule!=='none'?' It will repeat '+reminder.recurrence_rule+'.':''))}
  catch(error){reminder._dirty=true;save();voiceReply('I saved it on this device, but cloud sync needs to retry.')}}
  else voiceReply('Saved on this device. It will sync when the cloud connection is available.');
@@ -362,7 +363,7 @@ async function voiceFinishCreate(task){
 function voiceList(text){
  const date=voiceParseDate(text),s=text.toLowerCase();let list=reminders.filter(r=>r.status==='pending');
  if(date)list=list.filter(r=>r.date===date);else if(/\b(upcoming|future|next)\b/.test(s))list=list.filter(r=>r.date>=localDate());else list=list.filter(r=>r.date<=localDate());
- list.sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));
+ list.sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));if(list[0])voiceRemember(list[0]);
  if(!list.length){voiceReply(date?'You have no reminders scheduled for '+fmtDate(date)+'.':'You have no pending reminders in that period.');return}
  voiceReply((date?'Your reminders for '+fmtDate(date):'Here are your reminders')+': '+list.slice(0,8).map(r=>r.title+' at '+voiceFormatTime(r.time)+(r.date===localDate()?' today':' on '+fmtDate(r.date))).join('; ')+(list.length>8?'; and '+(list.length-8)+' more.':'.'));
 }
@@ -379,11 +380,26 @@ async function voiceProcess(rawText){
   if(d)p.reminder.date=d;if(!t&&!d&&!p.ambiguousHour){voiceReply('Please tell me the new date or time.');return}
   p.reminder._dirty=true;save();render();if(cloudReady){try{await cloudUpdate(p.reminder);delete p.reminder._dirty;save()}catch(e){toast('Change saved here; cloud sync will retry')}}voicePending=null;voiceReply('Updated “'+p.reminder.title+'” to '+fmtDate(p.reminder.date)+' at '+voiceFormatTime(p.reminder.time)+'.');return;
  }
+ if(voicePending?.kind==='snooze'){const p=voicePending,t=voiceParseTime(text);if(!t?.relative){voiceReply('Please say a duration, such as in 30 minutes or in 2 hours.');return}const v=voiceTimeFromRelative(t.relative);voicePending=null;await voicePersist({id:crypto.randomUUID(),title:p.reminder.title,description:'Follow-up reminder',date:v.date,time:v.time,status:'pending',source:'manual',recurrence_rule:'none',timezone:'Africa/Lagos',_dirty:!cloudReady});return}
  if(voicePending?.kind==='title'){const p=voicePending;p.title=text.replace(/^(it is|it’s|its|to)\s+/i,'').trim();p.kind='create';voicePending=p;if(!p.date){voiceReply('When should I remind you?');return}}
  if(voicePending?.kind==='create'){
   const p=voicePending;if(p.ambiguousHour){if(/\b(pm|evening|night|afternoon)\b/i.test(text))p.time=String(p.ambiguousHour%12+12).padStart(2,'0')+':'+String(p.minute||0).padStart(2,'0');else if(/\b(am|morning)\b/i.test(text))p.time=String(p.ambiguousHour%12).padStart(2,'0')+':'+String(p.minute||0).padStart(2,'0');else{voiceReply('Please specify AM or PM.');return}delete p.ambiguousHour}
   else{if(!p.date){const d=voiceParseDate(text);if(d)p.date=d}if(!p.time){const t=voiceParseTime(text);if(t?.time)p.time=t.time;else if(t?.relative){const v=voiceTimeFromRelative(t.relative);p.date=v.date;p.time=v.time}else if(t?.ambiguous){p.ambiguousHour=t.hour;p.minute=t.minute;voiceReply('Do you mean '+t.hour+' AM or '+t.hour+' PM?');return}}}
   if(p.date&&p.time){await voiceFinishCreate(p);return}voiceReply(!p.date?'What date should I use?':'What time should I use?');return;
+ }
+ if(/\b(remind me again|snooze)\b/.test(s)){
+  let r=null;const explicit=text.match(/snooze\s+(?:my\s+)?(?:reminder\s+)?(.+?)\s+for\s+/i);
+  if(explicit)r=voiceFindReminder(explicit[1]);
+  if(!r&&voiceLastReminderId)r=reminders.find(x=>x.id===voiceLastReminderId&&x.status==='pending')||null;
+  if(!r)r=reminders.filter(x=>x.status==='pending').sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time))[0]||null;
+  if(!r){voiceReply('I could not find a reminder to repeat. Tell me which reminder you mean.');return}
+  voiceRemember(r);const t=voiceParseTime(text);if(!t?.relative){voicePending={kind:'snooze',reminder:r};voiceReply('How long from now should I remind you again?');return}
+  const v=voiceTimeFromRelative(t.relative);await voicePersist({id:crypto.randomUUID(),title:r.title,description:'Follow-up reminder',date:v.date,time:v.time,status:'pending',source:'manual',recurrence_rule:'none',timezone:'Africa/Lagos',_dirty:!cloudReady});return;
+ }
+ if(/\b(stop repeating|stop the repeat|disable repeat|turn off repeat)\b/.test(s)){
+  const target=text.replace(/^(please\s+)?(stop repeating|stop the repeat|disable repeat|turn off repeat)\s+(my\s+)?/i,'');const r=voiceFindReminder(target);
+  if(!r){voiceReply('I could not identify which repeating reminder you mean.');return}
+  r.recurrence_rule='none';r._dirty=true;save();render();if(cloudReady){try{await cloudUpdate(r);delete r._dirty;save()}catch(e){toast('Change saved here; cloud sync will retry')}}voiceReply('Repeating is now turned off for “'+r.title+'”.');return;
  }
  if(/\b(what do i have|show (?:me )?(?:my )?reminders|list (?:my )?reminders|what are my reminders|my schedule)\b/.test(s)){voiceList(text);return}
  if(/\b(cancel|delete|remove)\b/.test(s)){const target=text.replace(/^(please\s+)?(cancel|delete|remove)\s+(my\s+)?(reminder\s+)?/i,'');const r=voiceFindReminder(target);if(!r){voiceReply('I could not identify one reminder clearly. Please mention a distinctive word from its title.');return}voicePending={kind:'delete',reminder:r};voiceReply('Do you want me to cancel “'+r.title+'”? Say yes to confirm or no to keep it.');return}
