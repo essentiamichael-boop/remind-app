@@ -165,7 +165,7 @@ async function subscribeNative(request,env,ownerId) {
 
 async function getReminders(env,ownerId) {
   const result = await env.DB.prepare(
-    'SELECT id,title,description,scheduled_at,timezone,status,source FROM reminders WHERE owner_id=? ORDER BY scheduled_at'
+    'SELECT id,title,description,scheduled_at,timezone,status,source,recurrence_rule FROM reminders WHERE owner_id=? ORDER BY scheduled_at'
   ).bind(ownerId).all();
   return response({ reminders: result.results || [] });
 }
@@ -178,16 +178,17 @@ async function writeReminder(request,env,ownerId,idFromPath) {
   if (Number.isNaN(scheduled.getTime())) return response({ error: 'A valid scheduled date and time is required.' },400);
   const status = ['pending','completed','cancelled'].includes(r.status) ? r.status : 'pending';
   const source = r.source === 'chatgpt' ? 'chatgpt' : 'manual';
-  const existing = await env.DB.prepare('SELECT scheduled_at,status FROM reminders WHERE owner_id=? AND id=?').bind(ownerId,id).first();
-  if (existing && (existing.scheduled_at !== scheduled.toISOString() || existing.status !== status)) {
+  const recurrenceRule = ['none','daily','weekdays','weekly','monthly','yearly'].includes(r.recurrence_rule) ? r.recurrence_rule : 'none';
+  const existing = await env.DB.prepare('SELECT scheduled_at,status,recurrence_rule FROM reminders WHERE owner_id=? AND id=?').bind(ownerId,id).first();
+  if (existing && (existing.scheduled_at !== scheduled.toISOString() || existing.status !== status || (existing.recurrence_rule || 'none') !== recurrenceRule)) {
     await env.DB.prepare('DELETE FROM push_deliveries WHERE owner_id=? AND reminder_id=?').bind(ownerId,id).run();
   }
   await env.DB.prepare(
-    'INSERT INTO reminders (id,owner_id,title,description,scheduled_at,timezone,status,source) VALUES (?,?,?,?,?,?,?,?) ' +
+    'INSERT INTO reminders (id,owner_id,title,description,scheduled_at,timezone,status,source,recurrence_rule) VALUES (?,?,?,?,?,?,?,?,?) ' +
     'ON CONFLICT(owner_id,id) DO UPDATE SET title=excluded.title,description=excluded.description,' +
     'notified_at=CASE WHEN reminders.scheduled_at=excluded.scheduled_at AND reminders.status=excluded.status THEN reminders.notified_at ELSE NULL END,' +
-    'scheduled_at=excluded.scheduled_at,timezone=excluded.timezone,status=excluded.status,source=excluded.source,updated_at=CURRENT_TIMESTAMP'
-  ).bind(id,ownerId,r.title.trim(),String(r.description||'').slice(0,2000),scheduled.toISOString(),'Africa/Lagos',status,source).run();
+    'scheduled_at=excluded.scheduled_at,timezone=excluded.timezone,status=excluded.status,source=excluded.source,recurrence_rule=excluded.recurrence_rule,updated_at=CURRENT_TIMESTAMP'
+  ).bind(id,ownerId,r.title.trim(),String(r.description||'').slice(0,2000),scheduled.toISOString(),'Africa/Lagos',status,source,recurrenceRule).run();
   return response({ ok:true,id });
 }
 async function deleteReminder(env,ownerId,id) {
@@ -206,16 +207,27 @@ async function subscribe(request, env, ownerId) {
   ).bind(id,ownerId,sub.endpoint,sub.keys.p256dh,sub.keys.auth).run();
   return response({ ok: true });
 }
+function nextRecurringIso(iso,rule) {
+ const d=new Date(iso), day=d.getUTCDate(), month=d.getUTCMonth();
+ if(rule==='daily') d.setUTCDate(day+1);
+ else if(rule==='weekly') d.setUTCDate(day+7);
+ else if(rule==='weekdays') { do { d.setUTCDate(d.getUTCDate()+1); } while(d.getUTCDay()===0||d.getUTCDay()===6); }
+ else if(rule==='monthly') { d.setUTCDate(1); d.setUTCMonth(month+1); const last=new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,0)).getUTCDate(); d.setUTCDate(Math.min(day,last)); }
+ else if(rule==='yearly') { const year=d.getUTCFullYear()+1; const last=new Date(Date.UTC(year,month+1,0)).getUTCDate(); d.setUTCFullYear(year); d.setUTCDate(Math.min(day,last)); }
+ return d.toISOString();
+}
 async function scheduledDispatch(env) {
  const now=new Date().toISOString(), stale=new Date(Date.now()-86400000).toISOString();
- await env.DB.prepare("UPDATE reminders SET notified_at=? WHERE status='pending' AND notified_at IS NULL AND scheduled_at<?").bind(now,stale).run();
- const due=await env.DB.prepare("SELECT id,owner_id,title FROM reminders WHERE status='pending' AND notified_at IS NULL AND scheduled_at<=? AND scheduled_at>=? ORDER BY scheduled_at LIMIT 1").bind(now,stale).all();
+ const staleRecurring=await env.DB.prepare("SELECT id,owner_id,scheduled_at,recurrence_rule FROM reminders WHERE status='pending' AND recurrence_rule!='none' AND notified_at IS NULL AND scheduled_at<?").bind(now).all();
+ for(const item of staleRecurring.results||[]){let next=item.scheduled_at;do{next=nextRecurringIso(next,item.recurrence_rule)}while(next<=now);await env.DB.prepare("UPDATE reminders SET scheduled_at=?,updated_at=CURRENT_TIMESTAMP WHERE owner_id=? AND id=?").bind(next,item.owner_id,item.id).run();}
+ await env.DB.prepare("UPDATE reminders SET notified_at=? WHERE status='pending' AND recurrence_rule='none' AND notified_at IS NULL AND scheduled_at<?").bind(now,stale).run();
+ const due=await env.DB.prepare("SELECT id,owner_id,title,scheduled_at,recurrence_rule FROM reminders WHERE status='pending' AND notified_at IS NULL AND scheduled_at<=? AND scheduled_at>=? ORDER BY scheduled_at LIMIT 1").bind(now,stale).all();
  for(const reminder of due.results||[]) {
   const web=await env.DB.prepare('SELECT id,endpoint,p256dh,auth FROM push_subscriptions WHERE owner_id=? AND id NOT IN (SELECT subscription_id FROM push_deliveries WHERE owner_id=? AND reminder_id=?) LIMIT 1').bind(reminder.owner_id,reminder.owner_id,reminder.id).first();
   const native=web?null:await env.DB.prepare("SELECT id,token,channel_id FROM native_push_tokens WHERE owner_id=? AND ('native:'||id) NOT IN (SELECT subscription_id FROM push_deliveries WHERE owner_id=? AND reminder_id=?) LIMIT 1").bind(reminder.owner_id,reminder.owner_id,reminder.id).first();
   if(!web&&!native) {
    const total=await env.DB.prepare('SELECT (SELECT COUNT(*) FROM push_subscriptions WHERE owner_id=?) + (SELECT COUNT(*) FROM native_push_tokens WHERE owner_id=?) AS count').bind(reminder.owner_id,reminder.owner_id).first();
-   if(total&&total.count>0) await env.DB.prepare('UPDATE reminders SET notified_at=? WHERE owner_id=? AND id=?').bind(now,reminder.owner_id,reminder.id).run();
+   if(total&&total.count>0) { if(reminder.recurrence_rule&&reminder.recurrence_rule!=='none') { const next=nextRecurringIso(reminder.scheduled_at,reminder.recurrence_rule); await env.DB.prepare('UPDATE reminders SET scheduled_at=?,notified_at=NULL,updated_at=CURRENT_TIMESTAMP WHERE owner_id=? AND id=?').bind(next,reminder.owner_id,reminder.id).run(); await env.DB.prepare('DELETE FROM push_deliveries WHERE owner_id=? AND reminder_id=?').bind(reminder.owner_id,reminder.id).run(); } else { await env.DB.prepare('UPDATE reminders SET notified_at=? WHERE owner_id=? AND id=?').bind(now,reminder.owner_id,reminder.id).run(); } }
    continue;
   }
   try {
@@ -226,7 +238,15 @@ async function scheduledDispatch(env) {
    if(!sent.ok) continue;
    await env.DB.prepare('INSERT OR IGNORE INTO push_deliveries (owner_id,reminder_id,subscription_id) VALUES (?,?,?)').bind(reminder.owner_id,reminder.id,deliveryId).run();
    const left=await env.DB.prepare("SELECT (SELECT COUNT(*) FROM push_subscriptions WHERE owner_id=? AND id NOT IN (SELECT subscription_id FROM push_deliveries WHERE owner_id=? AND reminder_id=?)) + (SELECT COUNT(*) FROM native_push_tokens WHERE owner_id=? AND ('native:'||id) NOT IN (SELECT subscription_id FROM push_deliveries WHERE owner_id=? AND reminder_id=?)) AS count").bind(reminder.owner_id,reminder.owner_id,reminder.id,reminder.owner_id,reminder.owner_id,reminder.id).first();
-   if(left&&left.count===0) await env.DB.prepare('UPDATE reminders SET notified_at=? WHERE owner_id=? AND id=?').bind(now,reminder.owner_id,reminder.id).run();
+   if(left&&left.count===0) {
+    if(reminder.recurrence_rule&&reminder.recurrence_rule!=='none') {
+     const next=nextRecurringIso(reminder.scheduled_at,reminder.recurrence_rule);
+     await env.DB.prepare('UPDATE reminders SET scheduled_at=?,notified_at=NULL,updated_at=CURRENT_TIMESTAMP WHERE owner_id=? AND id=?').bind(next,reminder.owner_id,reminder.id).run();
+     await env.DB.prepare('DELETE FROM push_deliveries WHERE owner_id=? AND reminder_id=?').bind(reminder.owner_id,reminder.id).run();
+    } else {
+     await env.DB.prepare('UPDATE reminders SET notified_at=? WHERE owner_id=? AND id=?').bind(now,reminder.owner_id,reminder.id).run();
+    }
+   }
   } catch(error) { console.error('Push delivery failed',error); }
  }
 }
