@@ -448,7 +448,7 @@ function voiceStartListening(language='en-NG'){
  voiceRecognition.onend=()=>{voiceListening=false;$('#voiceMicBtn').classList.remove('listening');$('#voiceMicBtn').textContent='🎙';if(voiceFallbackPending){voiceFallbackPending=false;voiceStartListening('en-US');return}if($('#voiceStatus').textContent==='Listening… speak now')voiceStatus('Ready when you are')};
  try{voiceRecognition.start()}catch(error){voiceStatus('Could not start the microphone. Please try again or type your command.')}
 }
-$('#heroVoiceBtn')?.addEventListener('click',()=>voicePanel(true));
+$('#heroVoiceBtn')?.addEventListener('click',()=>{voicePanel(true);voiceStartListening()});
 $('#voiceCloseBtn')?.addEventListener('click',()=>voicePanel(false));
 $('#voiceDialog')?.addEventListener('click',e=>{if(e.target.id==='voiceDialog')voicePanel(false)});
 $('#voiceMicBtn')?.addEventListener('click',voiceStartListening);
