@@ -5,9 +5,9 @@ window.Capacitor = Capacitor;
 
 const SOUND_OPTIONS = {
   default: { channelId: 'reminders_default', name: 'Default sound' },
-  chime: { channelId: 'reminders_chime', name: 'Soft chime', sound: 'remind_chime' },
-  bell: { channelId: 'reminders_bell', name: 'Classic bell', sound: 'remind_bell' },
-  digital: { channelId: 'reminders_digital', name: 'Digital tone', sound: 'remind_digital' }
+  chime: { channelId: 'reminders_chime', name: 'Soft chime', sound: 'remind_chime.wav' },
+  bell: { channelId: 'reminders_bell', name: 'Classic bell', sound: 'remind_bell.wav' },
+  digital: { channelId: 'reminders_digital', name: 'Digital tone', sound: 'remind_digital.wav' }
 };
 
 let token = localStorage.getItem('remind-native-fcm-token') || '';
