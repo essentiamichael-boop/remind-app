@@ -82,3 +82,5 @@ window.remindNative = {
   getToken: () => token,
   isAvailable: () => !!window.Capacitor?.isNativePlatform?.()
 };
+
+window.dispatchEvent(new Event('remind-native-ready'));
