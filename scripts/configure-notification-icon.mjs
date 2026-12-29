@@ -3,7 +3,7 @@ import path from 'node:path';
 
 const drawableDir = path.join('android', 'app', 'src', 'main', 'res', 'drawable');
 fs.mkdirSync(drawableDir, { recursive: true });
-const icon = \`<?xml version="1.0" encoding="utf-8"?>
+const icon = `<?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
@@ -13,7 +13,7 @@ const icon = \`<?xml version="1.0" encoding="utf-8"?>
         android:fillColor="#FFFFFFFF"
         android:pathData="M12,22c1.1,0 2,-0.9 2,-2h-4c0,1.1 0.9,2 2,2zM18,16v-5c0,-3.1 -1.6,-5.6 -4.5,-6.3V4a1.5,1.5 0,0 0,-3 0v0.7C7.6,5.4 6,7.9 6,11v5l-2,2v1h16v-1l-2,-2z" />
 </vector>
-\`;
+`;
 fs.writeFileSync(path.join(drawableDir, 'ic_stat_remind.xml'), icon);
 
 const manifestPath = path.join('android', 'app', 'src', 'main', 'AndroidManifest.xml');
