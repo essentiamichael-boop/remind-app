@@ -177,7 +177,35 @@ document.querySelectorAll('.nav-item[data-view]').forEach(b=>b.addEventListener(
 $('#viewAllBtn').onclick=()=>{view='upcoming';render()};
 function toggleTheme(){document.body.classList.toggle('dark');localStorage.setItem('remind-theme',document.body.classList.contains('dark')?'dark':'light')}
 $('#themeBtn').onclick=toggleTheme;$('#settingsTheme').onclick=toggleTheme;if(localStorage.getItem('remind-theme')==='dark')document.body.classList.add('dark');
-$('#notifyBtn').onclick=async()=>{const btn=$('#notifyBtn');btn.disabled=true;btn.textContent='Setting up…';try{await enablePushNotifications();toast('Background notifications are enabled. A test alert was sent.');btn.textContent='Notifications enabled'}catch(error){console.error('Push setup failed',error);toast(error.message||'Could not enable notifications');btn.textContent='Enable notifications'}finally{btn.disabled=false}};
+const isNativeApp=()=>!!window.Capacitor?.isNativePlatform?.();
+window.addEventListener('remind-native-ready',()=>{
+ if(!isNativeApp())return;
+ $('#nativeSoundRow')?.classList.remove('hidden');
+ const picker=$('#nativeSoundSelect');
+ if(picker)picker.value=window.remindNative?.getSound?.()||'default';
+});
+$('#nativeSoundSelect')?.addEventListener('change',async e=>{
+ try{await window.remindNative.setSound(e.target.value);toast('Notification sound updated for future reminders.')}
+ catch(error){console.error(error);toast('Could not change notification sound.')}
+});
+$('#notifyBtn').onclick=async()=>{
+ const btn=$('#notifyBtn');btn.disabled=true;btn.textContent='Setting up…';
+ try{
+  if(isNativeApp()){
+   if(!account)throw new Error('Secure cloud session is not ready. Please try again.');
+   await window.remindNative.initialize({onToken:async(token,channelId)=>{
+    await notifierRequest('/api/push/native-subscribe',{method:'POST',body:JSON.stringify({token,channelId})});
+   }});
+   toast('Native notifications are enabled on this device.');
+   btn.textContent='Notifications enabled';
+  }else{
+   await enablePushNotifications();
+   toast('Background notifications are enabled. A test alert was sent.');
+   btn.textContent='Notifications enabled';
+  }
+ }catch(error){console.error('Push setup failed',error);toast(error.message||'Could not enable notifications');btn.textContent='Enable notifications'}
+ finally{btn.disabled=false}
+};
 const sidebarOverlay=document.createElement('button');
 sidebarOverlay.type='button';
 sidebarOverlay.className='sidebar-overlay';
