@@ -88,4 +88,4 @@ The PWA can generate a one-time 12-character device-link code from Settings. Ent
 
 ### Signing and updates
 
-The automated workflow currently creates a debug APK. Do not treat it as the final distributable build. Before installing the first APK for normal use, configure a persistent private signing key in GitHub Actions so future updates can be installed over the existing app without uninstalling it. Keep that keystore and its password private and backed up.
+The automated workflow currently creates a debug APK. Do not treat it as the final distributable build. Before installing the first APK for normal use, add these three GitHub repository Actions secrets: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, and `ANDROID_KEY_ALIAS`. The project owner must add them under Settings → Secrets and variables → Actions. The workflow then creates a signed release APK with a stable signing identity and increments its Android version code on each build. Keep the keystore backup and password private and backed up; losing the keystore prevents in-place updates.
