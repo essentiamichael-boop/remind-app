@@ -1,6 +1,6 @@
-const CACHE='remind-shell-v24';
+const CACHE='remind-shell-v25';
 const BASE=new URL('./',self.registration.scope);
-const ASSETS=['','index.html','styles.css','theme.css','ui.js','app.js','manifest.json','icon.svg','native-loader.js','native.js'].map(path=>new URL(path,BASE).toString());
+const ASSETS=['','index.html','styles.css','theme.css','app.js','manifest.json','icon.svg','native-loader.js','native.js'].map(path=>new URL(path,BASE).toString());
 self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(ASSETS)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key!==CACHE).map(key=>caches.delete(key)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',event=>{if(event.request.method==='GET'&&new URL(event.request.url).origin===location.origin)event.respondWith(caches.match(event.request).then(cached=>cached||fetch(event.request)))});
