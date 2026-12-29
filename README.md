@@ -48,6 +48,17 @@ The VAPID private key is generated server-side and stored only in the private D1
 
 Use the app URL with addReminder=1, plus URL-encoded title, date (YYYY-MM-DD), time (HH:MM), and optional description parameters. The app validates the fields, clears the query from the browser address bar, creates the reminder with source chatgpt, and then saves it through the authenticated Worker API. ChatGPT must use the Africa/Lagos time zone when resolving relative dates and times.
 
+
+## Android app (Capacitor)
+
+The Android edition is being prepared alongside the existing PWA. It uses Capacitor 9 with app ID `com.essential.remind` and app name `Remind`. The web app is built into `dist/` and bundled into the Android WebView; the existing GitHub Pages PWA remains unchanged.
+
+- `capacitor.config.json` is the source configuration for the native wrapper.
+- `.github/workflows/build-android.yml` builds a debug APK on GitHub Actions when relevant app files change or when manually triggered.
+- The first APK is a development build. It is not yet the final signed distribution build.
+- Native notification channels, selectable sounds, and secure release signing are later stages. Do not distribute the debug APK as a final public release.
+- Because the Android app bundles its web interface, web-interface changes require a newly built APK and installation update. Backend changes remain server-side and do not require an APK update.
+
 ## Notification service
 
 The worker.js service is deployed as remind-notifier.essentiamichael.workers.dev and runs a one-minute Cron Trigger. It validates Appwrite JWTs before accepting reminder changes or push subscriptions. The app's Enable notifications control requests permission, registers the browser's Web Push subscription, and sends a test alert.
