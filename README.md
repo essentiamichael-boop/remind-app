@@ -56,7 +56,7 @@ The Android edition is being prepared alongside the existing PWA. It uses Capaci
 - `capacitor.config.json` is the source configuration for the native wrapper.
 - `.github/workflows/build-android.yml` builds a debug APK on GitHub Actions when relevant app files change or when manually triggered.
 - The first APK is a development build. It is not yet the final signed distribution build.
-- Native notification channels, selectable sounds, and secure release signing are later stages. Do not distribute the debug APK as a final public release.
+- Native notification channels and selectable sounds are implemented in the Android wrapper. Firebase credentials and persistent release-signing secrets are still required before the APK is ready for normal use. Do not distribute the temporary debug APK.
 - Because the Android app bundles its web interface, web-interface changes require a newly built APK and installation update. Backend changes remain server-side and do not require an APK update.
 
 ## Notification service
@@ -68,7 +68,7 @@ Background delivery depends on browser/device Web Push support. On iPhone/iPad, 
 
 ## Native Android notifications and account linking
 
-The Android wrapper uses Capacitor 9 and the official Capacitor Push Notifications plugin. The build workflow generates three bundled notification tones and creates Android notification channels for Standard tone, Soft chime, Classic bell, and Digital tone. Android notification channels are managed by Android; once a channel is created, its sound is controlled by Android and a changed sound selection applies through the matching channel for future alerts.
+The Android wrapper uses Capacitor 9 and the official Capacitor Push Notifications plugin. The build workflow generates four bundled notification tones and creates Android notification channels for Standard tone, Soft chime, Classic bell, and Digital tone. Android notification channels are managed by Android; once a channel is created, its sound is controlled by Android and a changed sound selection applies through the matching channel for future alerts.
 
 ### Firebase setup required for real Android push delivery
 
@@ -78,7 +78,7 @@ Android push uses Firebase Cloud Messaging (FCM). To enable it:
 2. Add an Android app with package name `com.essential.remind`.
 3. Download the Android `google-services.json` configuration file and place it in the repository root. It is Firebase client configuration, not a service-account private key; restrict its API key to this Android app.
 4. Create a Firebase service account key with permission to send Firebase Cloud Messaging messages.
-5. Store the complete service-account JSON in the Cloudflare Worker secret named `FCM_SERVICE_ACCOUNT_JSON`. Never commit the service-account JSON or paste its private key into source files.
+5. In Cloudflare, open Workers & Pages → `remind-notifier` → Settings → Variables and Secrets, add a secret named `FCM_SERVICE_ACCOUNT_JSON`, and paste the complete service-account JSON as its value. Never commit this JSON or paste its private key into source files.
 
 The Worker sends native FCM notifications using that secret. The existing Web Push/VAPID path remains active for the browser PWA.
 
