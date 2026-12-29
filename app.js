@@ -205,6 +205,8 @@ $('#linkDeviceBtn')?.addEventListener('click',async()=>{
 window.addEventListener('remind-native-ready',()=>{
  if(!isNativeApp())return;
  $('#nativeSoundRow')?.classList.remove('hidden');
+ $('#linkCodeRow')?.classList.add('hidden');
+ $('#linkDeviceRow')?.classList.remove('hidden');
  const picker=$('#nativeSoundSelect');
  if(picker)picker.value=window.remindNative?.getSound?.()||'default';
 });
