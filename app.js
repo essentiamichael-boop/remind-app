@@ -224,7 +224,8 @@ $('#notifyBtn').onclick=async()=>{
    await window.remindNative.initialize({onToken:async(token,channelId)=>{
     await notifierRequest('/api/push/native-subscribe',{method:'POST',body:JSON.stringify({token,channelId})});
    }});
-   await notifierRequest('/api/push/native-test',{method:'POST',body:'{}'});\n   toast('Native notifications are enabled. A test alert was sent.');
+   await notifierRequest('/api/push/native-test',{method:'POST',body:'{}'});
+   toast('Native notifications are enabled. A test alert was sent.');
    btn.textContent='Notifications enabled';
   }else{
    await enablePushNotifications();
