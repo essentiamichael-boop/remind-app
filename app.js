@@ -347,7 +347,8 @@ async function voicePersist(reminder){
 }
 function voiceBeginCreate(text){
  let date=voiceParseDate(text);const timeInfo=voiceParseTime(text),repeat=voiceRepeat(text),title=voiceCleanTitle(text);
- if(!date&&repeat!=='none'&&timeInfo?.time){const now=lagosParts(new Date().toISOString());date=timeInfo.time>now.time?localDate():voiceAddDays(localDate(),1);if(repeat==='weekdays'&&(voiceWeekday(date)===0||voiceWeekday(date)===6)){do{date=voiceAddDays(date,1)}while(voiceWeekday(date)===0||voiceWeekday(date)===6)}}\n if(!title){voiceReply('What should I remind you about?');voicePending={kind:'title',date,timeInfo,repeat};return}
+ if(!date&&repeat!=='none'&&timeInfo?.time){const now=lagosParts(new Date().toISOString());date=timeInfo.time>now.time?localDate():voiceAddDays(localDate(),1);if(repeat==='weekdays'&&(voiceWeekday(date)===0||voiceWeekday(date)===6)){do{date=voiceAddDays(date,1)}while(voiceWeekday(date)===0||voiceWeekday(date)===6)}}
+ if(!title){voiceReply('What should I remind you about?');voicePending={kind:'title',date,timeInfo,repeat};return}
  if(timeInfo?.invalid){voiceReply('I could not understand that time. Please say it again, including AM or PM.');voicePending={kind:'create',title,date,repeat,needTime:true};return}
  if(timeInfo?.ambiguous){voiceReply('Do you mean '+timeInfo.hour+' AM or '+timeInfo.hour+' PM?');voicePending={kind:'create',title,date,repeat,ambiguousHour:timeInfo.hour,minute:timeInfo.minute};return}
  const relative=timeInfo?.relative?voiceTimeFromRelative(timeInfo.relative):null,task={kind:'create',title,date:relative?.date||date,time:relative?.time||timeInfo?.time||null,repeat};
