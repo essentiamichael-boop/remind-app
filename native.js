@@ -1,4 +1,7 @@
+import { Capacitor } from '@capacitor/core';
 import { PushNotifications } from '@capacitor/push-notifications';
+
+window.Capacitor = Capacitor;
 
 const SOUND_OPTIONS = {
   default: { channelId: 'reminders_default', name: 'Default sound' },
