@@ -13,6 +13,7 @@ const SOUND_OPTIONS = {
 let token = localStorage.getItem('remind-native-fcm-token') || '';
 let onToken = null;
 let ready = false;
+let listenersReady = false;
 let tokenWaiter = null;
 
 function selectedSound() {
@@ -54,47 +55,50 @@ async function initialize(options = {}) {
     return { token, sound: selectedSound() };
   }
 
-  await PushNotifications.addListener('registration', async result => {
-    token = result.value;
-    localStorage.setItem('remind-native-fcm-token', token);
-    try {
-      if (onToken) await onToken(token, SOUND_OPTIONS[selectedSound()].channelId);
+  if (!listenersReady) {
+    await PushNotifications.addListener('registration', async result => {
+      token = result.value;
+      localStorage.setItem('remind-native-fcm-token', token);
+      try {
+        if (onToken) await onToken(token, SOUND_OPTIONS[selectedSound()].channelId);
+        if (tokenWaiter) {
+          clearTimeout(tokenWaiter.timer);
+          tokenWaiter.resolve(token);
+          tokenWaiter = null;
+        }
+      } catch (error) {
+        if (tokenWaiter) {
+          clearTimeout(tokenWaiter.timer);
+          tokenWaiter.reject(error);
+          tokenWaiter = null;
+        }
+        console.error('Could not save the native notification token', error);
+      }
+    });
+
+    await PushNotifications.addListener('registrationError', error => {
+      console.error('Native push registration failed', error);
+      const message = error?.error || 'Could not register this device for background notifications.';
       if (tokenWaiter) {
         clearTimeout(tokenWaiter.timer);
-        tokenWaiter.resolve(token);
+        tokenWaiter.reject(new Error(message));
         tokenWaiter = null;
       }
-    } catch (error) {
-      if (tokenWaiter) {
-        clearTimeout(tokenWaiter.timer);
-        tokenWaiter.reject(error);
-        tokenWaiter = null;
-      }
-      console.error('Could not save the native notification token', error);
-    }
-  });
+      ready = false;
+      window.dispatchEvent(new CustomEvent('remind-native-error', { detail: message }));
+    });
 
-  await PushNotifications.addListener('registrationError', error => {
-    console.error('Native push registration failed', error);
-    const message = error?.error || 'Could not register this device for background notifications.';
-    if (tokenWaiter) {
-      clearTimeout(tokenWaiter.timer);
-      tokenWaiter.reject(new Error(message));
-      tokenWaiter = null;
-    }
-    window.dispatchEvent(new CustomEvent('remind-native-error', { detail: message }));
-  });
+    await PushNotifications.addListener('pushNotificationReceived', notification => {
+      window.dispatchEvent(new CustomEvent('remind-native-notification', { detail: notification }));
+    });
 
-  await PushNotifications.addListener('pushNotificationReceived', notification => {
-    window.dispatchEvent(new CustomEvent('remind-native-notification', { detail: notification }));
-  });
+    await PushNotifications.addListener('pushNotificationActionPerformed', action => {
+      const url = action.notification?.data?.url;
+      if (url) window.location.href = url;
+    });
+    listenersReady = true;
+  }
 
-  await PushNotifications.addListener('pushNotificationActionPerformed', action => {
-    const url = action.notification?.data?.url;
-    if (url) window.location.href = url;
-  });
-
-  ready = true;
   const tokenPromise = new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
       if (tokenWaiter) {
@@ -105,9 +109,19 @@ async function initialize(options = {}) {
     tokenWaiter = { resolve, reject, timer };
   });
 
-  await register();
-  const registeredToken = await tokenPromise;
-  return { token: registeredToken, sound: selectedSound() };
+  try {
+    await register();
+    const registeredToken = await tokenPromise;
+    ready = true;
+    return { token: registeredToken, sound: selectedSound() };
+  } catch (error) {
+    if (tokenWaiter) {
+      clearTimeout(tokenWaiter.timer);
+      tokenWaiter = null;
+    }
+    ready = false;
+    throw error;
+  }
 }
 
 async function setSound(key) {
