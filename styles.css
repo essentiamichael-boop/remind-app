@@ -7,3 +7,5 @@ button,input,textarea{font:inherit}button{cursor:pointer}.app-shell{min-height:1
 .edit-btn{border:0;background:transparent;color:#8b8fa3;font-size:17px;padding:5px}.edit-btn:hover{color:var(--accent)}
 
 .sidebar-overlay{display:none;position:fixed;inset:0 0 0 215px;padding:0;border:0;border-radius:0;background:transparent;z-index:7;cursor:default}.sidebar-overlay.show{display:block}
+
+.link-code{font:700 17px monospace;letter-spacing:2px;color:var(--accent);background:var(--accent2);padding:10px 13px;border-radius:9px;margin-top:10px;display:inline-block;user-select:all}.link-code-input{display:block;margin-top:10px;width:min(100%,260px);padding:11px 12px;border:1px solid var(--line);border-radius:9px;background:var(--bg);color:var(--text);font:700 15px monospace;letter-spacing:1.5px;text-transform:none}.setting-row select.secondary-btn{min-width:150px;cursor:pointer}
