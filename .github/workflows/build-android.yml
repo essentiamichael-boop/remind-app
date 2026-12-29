@@ -72,16 +72,36 @@ jobs:
       - name: Generate bundled notification sounds
         run: node scripts/generate-sounds.mjs
 
-      - name: Build debug APK
-        working-directory: android
+      - name: Build signed release APK when signing secrets are configured
+        id: apk
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          VERSION_CODE: ${{ github.run_number }}
         run: |
-          chmod +x ./gradlew
-          ./gradlew --no-daemon assembleDebug
+          chmod +x android/gradlew
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ] || [ -n "$ANDROID_KEYSTORE_PASSWORD" ] || [ -n "$ANDROID_KEY_ALIAS" ]; then
+            if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "$ANDROID_KEYSTORE_PASSWORD" ] || [ -z "$ANDROID_KEY_ALIAS" ]; then
+              echo "All three Android signing secrets must be configured together." >&2
+              exit 1
+            fi
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/remind-release.jks"
+            export ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/remind-release.jks"
+            node scripts/configure-android-signing.mjs
+            (cd android && ./gradlew --no-daemon assembleRelease)
+            echo "path=android/app/build/outputs/apk/release/app-release.apk" >> "$GITHUB_OUTPUT"
+            echo "name=remind-android-release" >> "$GITHUB_OUTPUT"
+          else
+            (cd android && ./gradlew --no-daemon assembleDebug)
+            echo "path=android/app/build/outputs/apk/debug/app-debug.apk" >> "$GITHUB_OUTPUT"
+            echo "name=remind-android-debug-temporary" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: remind-android-debug
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: ${{ steps.apk.outputs.name }}
+          path: ${{ steps.apk.outputs.path }}
           if-no-files-found: error
           retention-days: 14
