@@ -13,3 +13,11 @@ button,input,textarea{font:inherit}button{cursor:pointer}.app-shell{min-height:1
 .reminder-card.overdue{border-left:3px solid #d97706}.reminder-card.overdue .reminder-time{color:#b45309;font-weight:700}body.dark .reminder-card.overdue .reminder-time{color:#fbbf24}
 
 .modal select{display:block;width:100%;margin-top:8px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--text);outline:none;font-size:13px}.modal select:focus{border-color:var(--accent)}
+
+/* Voice-first primary action; manual creation stays deliberately quiet. */
+.voice-primary-btn{display:inline-flex;align-items:center;gap:9px;padding:12px 19px;font-size:13px;letter-spacing:.1px;box-shadow:0 8px 22px #6658e844}
+.voice-primary-btn .mic-symbol{font-size:19px;line-height:1}
+.schedule-actions{display:flex;align-items:center;gap:12px}
+.manual-add-btn{width:34px;height:34px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--muted);font-size:20px;line-height:1;display:grid;place-items:center}
+.manual-add-btn:hover{color:var(--accent);border-color:var(--accent);background:var(--accent2)}
+@media(max-width:650px){.voice-primary-btn{padding:10px 12px;gap:6px;font-size:11px}.voice-primary-btn .mic-symbol{font-size:17px}.schedule-actions{gap:7px}.manual-add-btn{width:31px;height:31px}}
