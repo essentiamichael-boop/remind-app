@@ -68,7 +68,7 @@ Background delivery depends on browser/device Web Push support. On iPhone/iPad, 
 
 ## Native Android notifications and account linking
 
-The Android wrapper uses Capacitor 9 and the official Capacitor Push Notifications plugin. The build workflow generates three bundled notification tones and creates Android notification channels for Default, Soft chime, Classic bell, and Digital tone. Android notification channels are managed by Android; once a channel is created, its sound is controlled by Android and a changed sound selection applies through the matching channel for future alerts.
+The Android wrapper uses Capacitor 9 and the official Capacitor Push Notifications plugin. The build workflow generates three bundled notification tones and creates Android notification channels for Standard tone, Soft chime, Classic bell, and Digital tone. Android notification channels are managed by Android; once a channel is created, its sound is controlled by Android and a changed sound selection applies through the matching channel for future alerts.
 
 ### Firebase setup required for real Android push delivery
 
