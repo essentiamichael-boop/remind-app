@@ -195,10 +195,12 @@ $('#linkDeviceBtn')?.addEventListener('click',async()=>{
  button.disabled=true;button.textContent='Linking…';
  try{
   await notifierRequest('/api/device-link/redeem',{method:'POST',body:JSON.stringify({code})});
+  deletedIds=[];saveDeleted();
   $('#linkCodeInput').value='';
   toast('Device linked. Loading your shared reminders…');
   cloudReady=false;
   await connectCloud();
+  if(isNativeApp()&&window.remindNative?.getToken?.())await notifierRequest('/api/push/native-subscribe',{method:'POST',body:JSON.stringify({token:window.remindNative.getToken(),channelId:'reminders_'+(window.remindNative.getSound?.()||'default')})});
  }catch(error){toast(error.message||'Could not link this device')}
  finally{button.disabled=false;button.textContent='Link device'}
 });
