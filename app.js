@@ -168,7 +168,7 @@ async function connectCloud(){
   toast('Cloud sync could not connect');
  }finally{cloudConnecting=false}
 }
-const manualAddButton=$('#addBtn');if(manualAddButton)manualAddButton.onclick=openModal;$('#closeModal').onclick=closeModal;$('#cancelModal').onclick=closeModal;$('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal()});
+$('#addBtn').onclick=openModal;$('#closeModal').onclick=closeModal;$('#cancelModal').onclick=closeModal;$('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal()});
 $('#reminderForm').addEventListener('submit',async e=>{
  e.preventDefault();
  const f=e.currentTarget;
