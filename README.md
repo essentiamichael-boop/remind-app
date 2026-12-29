@@ -64,3 +64,28 @@ The Android edition is being prepared alongside the existing PWA. It uses Capaci
 The worker.js service is deployed as remind-notifier.essentiamichael.workers.dev and runs a one-minute Cron Trigger. It validates Appwrite JWTs before accepting reminder changes or push subscriptions. The app's Enable notifications control requests permission, registers the browser's Web Push subscription, and sends a test alert.
 
 Background delivery depends on browser/device Web Push support. On iPhone/iPad, the app generally needs to be installed to the Home Screen and notification permission granted. Power-saving modes, revoked permission, offline devices, and browser restrictions can delay or prevent delivery.
+
+
+## Native Android notifications and account linking
+
+The Android wrapper uses Capacitor 9 and the official Capacitor Push Notifications plugin. The build workflow generates three bundled notification tones and creates Android notification channels for Default, Soft chime, Classic bell, and Digital tone. Android notification channels are managed by Android; once a channel is created, its sound is controlled by Android and a changed sound selection applies through the matching channel for future alerts.
+
+### Firebase setup required for real Android push delivery
+
+Android push uses Firebase Cloud Messaging (FCM). To enable it:
+
+1. Create a Firebase project in the Firebase Console.
+2. Add an Android app with package name `com.essential.remind`.
+3. Download the Android `google-services.json` configuration file and place it in the repository root. It is Firebase client configuration, not a service-account private key; restrict its API key to this Android app.
+4. Create a Firebase service account key with permission to send Firebase Cloud Messaging messages.
+5. Store the complete service-account JSON in the Cloudflare Worker secret named `FCM_SERVICE_ACCOUNT_JSON`. Never commit the service-account JSON or paste its private key into source files.
+
+The Worker sends native FCM notifications using that secret. The existing Web Push/VAPID path remains active for the browser PWA.
+
+### Linking the PWA and Android app
+
+The PWA can generate a one-time 12-character device-link code from Settings. Enter it in Settings in the Android app within 10 minutes. The Worker maps the Android anonymous Appwrite identity to the existing private reminder owner; it does not expose or move another user's reminders. The code can only be used once.
+
+### Signing and updates
+
+The automated workflow currently creates a debug APK. Do not treat it as the final distributable build. Before installing the first APK for normal use, configure a persistent private signing key in GitHub Actions so future updates can be installed over the existing app without uninstalling it. Keep that keystore and its password private and backed up.
