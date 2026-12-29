@@ -9,7 +9,7 @@ const SOUND_OPTIONS = {
 
 let token = localStorage.getItem('remind-native-fcm-token') || '';
 let onToken = null;
-let ready = false;
+let ready = false;\nlet tokenResolve = null;\nlet tokenReject = null;
 
 function selectedSound() {
   const key = localStorage.getItem('remind-native-sound') || 'default';
@@ -48,7 +48,7 @@ async function initialize(options = {}) {
   await PushNotifications.addListener('registration', async result => {
     token = result.value;
     localStorage.setItem('remind-native-fcm-token', token);
-    if (onToken) await onToken(token, SOUND_OPTIONS[selectedSound()].channelId);
+    try {\n      if (onToken) await onToken(token, SOUND_OPTIONS[selectedSound()].channelId);\n      if (tokenResolve) { tokenResolve(token); tokenResolve = null; tokenReject = null; }\n    } catch (error) {\n      if (tokenReject) { tokenReject(error); tokenResolve = null; tokenReject = null; }\n      throw error;\n    }
   });
   await PushNotifications.addListener('registrationError', error => {
     console.error('Native push registration failed', error);
