@@ -224,7 +224,7 @@ window.addEventListener('remind-native-ready',()=>{
  if(picker)picker.value=window.remindNative?.getSound?.()||'default';
 });
 $('#nativeSoundSelect')?.addEventListener('change',async e=>{
- try{await window.remindNative.setSound(e.target.value);toast('Notification sound updated for future reminders.')}
+ try{await window.remindNative.setSound(e.target.value);syncNativePushToken().catch(error=>console.warn('Sound selection sync is pending',error));toast('Notification sound updated for future reminders.')}
  catch(error){console.error(error);toast('Could not change notification sound.')}
 });
 $('#notifyBtn').onclick=async()=>{
