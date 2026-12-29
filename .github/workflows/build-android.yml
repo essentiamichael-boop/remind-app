@@ -8,6 +8,7 @@ on:
       - 'index.html'
       - 'app.js'
       - 'native.js'
+      - 'native-loader.js'
       - 'scripts/**'
       - 'styles.css'
       - 'manifest.json'
