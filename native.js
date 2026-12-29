@@ -128,7 +128,7 @@ async function setSound(key) {
   if (!SOUND_OPTIONS[key]) throw new Error('Unknown notification sound.');
   localStorage.setItem('remind-native-sound', key);
   await createChannels();
-  if (token && onToken) await onToken(token, SOUND_OPTIONS[key].channelId);
+  if (token && onToken) {\n    try { await onToken(token, SOUND_OPTIONS[key].channelId); }\n    catch (error) { console.warn('Sound preference will sync when the app reconnects.', error); }\n  }
   return SOUND_OPTIONS[key].name;
 }
 
