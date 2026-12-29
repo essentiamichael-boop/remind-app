@@ -107,6 +107,12 @@ async function connectCloud(){
   const pendingDeletes=[...new Set(deletedIds)];
   for(const id of pendingDeletes){try{await cloudDelete(id)}catch(e){console.warn('Pending deletion will retry',id,e)}}
   let result=await notifierRequest('/api/reminders',{method:'GET'});
+  // A delete can happen while the first cloud refresh is in progress, after
+  // the initial pending-delete snapshot. Flush again before rebuilding the list.
+  for(const id of [...new Set(deletedIds)]){
+   try{await cloudDelete(id)}catch(e){console.warn('Pending deletion will retry after refresh',id,e)}
+  }
+  result=await notifierRequest('/api/reminders',{method:'GET'});
   let cloudRows=result.reminders||[];
   const cloudMap=new Map(cloudRows.map(r=>[r.id,r]));
   const failed=[];
