@@ -324,9 +324,9 @@ function voiceParseTime(text){
 function voiceRepeat(text){const s=String(text).toLowerCase();if(/\b(every day|daily)\b/.test(s))return 'daily';if(/\b(weekdays|every weekday|monday to friday)\b/.test(s))return 'weekdays';if(/\b(every week|weekly|every sunday|every monday|every tuesday|every wednesday|every thursday|every friday|every saturday)\b/.test(s))return 'weekly';if(/\b(every month|monthly)\b/.test(s))return 'monthly';if(/\b(every year|yearly|annually)\b/.test(s))return 'yearly';return 'none'}
 function voiceCleanTitle(text){
  let s=String(text).toLowerCase().trim();
- s=s.replace(/^(?:please\s+)?(?:remind me to|remind me|set (?:a )?reminder to|create (?:a )?reminder to|add (?:a )?reminder to|reminder to)\s*/,'');
+ s=s.replace(/^(?:please\s+)?(?:remind me to|remind me|set (?:a )?reminder (?:to|for)|create (?:a )?reminder (?:to|for)|add (?:a )?reminder (?:to|for)|reminder to)\s*/,'');
  s=s.replace(/\b(?:tomorrow|today|day after tomorrow|next\s+)?(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b/g,' ').replace(/\b(?:today|tomorrow|day after tomorrow)\b/g,' ');
- s=s.replace(/\b(?:on\s+)?(?:\d{4}-\d{1,2}-\d{1,2}|\d{1,2}(?:st|nd|rd|th)?\s+(?:january|february|march|april|may|june|july|august|september|october|november|december)|(?:january|february|march|april|may|june|july|august|september|october|november|december)\s+\d{1,2}(?:st|nd|rd|th)?)\b/g,' ');
+ s=s.replace(/\b(?:on\s+)?(?:\d{4}-\d{1,2}-\d{1,2}|\d{1,2}(?:st|nd|rd|th)?\s+(?:january|february|march|april|may|june|july|august|september|october|november|december)(?:\s+20\d{2})?|(?:january|february|march|april|may|june|july|august|september|october|november|december)\s+\d{1,2}(?:st|nd|rd|th)?(?:,?\s+20\d{2})?)\b/g,' ');
  s=s.replace(/\b(?:at\s*)?\d{1,2}(?::\d{2})?\s*(?:a\.?m\.?|p\.?m\.?)\b/g,' ').replace(/\bat\s+\d{1,2}(?::\d{2})?\b/g,' ').replace(/\bin\s+\d+\s*(?:minutes?|mins?|hours?|hrs?|days?)\b/g,' ');
  s=s.replace(/\b(?:every day|daily|weekdays|every weekday|monday to friday|every week|weekly|every sunday|every monday|every tuesday|every wednesday|every thursday|every friday|every saturday|every month|monthly|every year|yearly|annually)\b/g,' ');
  return s.replace(/^to\s+/,'').replace(/\b(?:to|on|at)\s*$/,'').replace(/^[\s,.-]+|[\s,.-]+$/g,'').replace(/\s+/g,' ');
