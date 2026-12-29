@@ -12,6 +12,7 @@ on:
       - 'scripts/**'
       - 'styles.css'
       - 'manifest.json'
+      - 'sw.js'
       - 'icon.svg'
       - 'package.json'
       - 'capacitor.config.json'
