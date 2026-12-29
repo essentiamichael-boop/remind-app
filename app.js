@@ -55,7 +55,7 @@ function base64UrlToBytes(value){
  return Uint8Array.from(raw,c=>c.charCodeAt(0));
 }
 async function syncExistingPushSubscription(){
- if(window.Capacitor?.isNativePlatform?.())return;
+ if(location.hostname==='localhost'||window.Capacitor?.isNativePlatform?.())return;
  if(!('Notification'in window)||Notification.permission!=='granted'||!('serviceWorker'in navigator))return;
  const registration=await navigator.serviceWorker.ready;
  const subscription=await registration.pushManager.getSubscription();
@@ -64,7 +64,7 @@ async function syncExistingPushSubscription(){
  const button=$('#notifyBtn');if(button)button.textContent='Notifications enabled';
 }
 async function enablePushNotifications(){
- if(window.Capacitor?.isNativePlatform?.())throw new Error('Use the native notification control in Remind settings.');
+ if(location.hostname==='localhost'||window.Capacitor?.isNativePlatform?.())throw new Error('Use the native notification control in Remind settings.');
  if(!('Notification'in window)||!('serviceWorker'in navigator)||!('PushManager'in window))throw new Error('This browser does not support background push notifications. Install the app and open it in a browser that supports Web Push.');
  let permission=Notification.permission;
  if(permission!=='granted')permission=await Notification.requestPermission();
@@ -179,7 +179,7 @@ document.querySelectorAll('.nav-item[data-view]').forEach(b=>b.addEventListener(
 $('#viewAllBtn').onclick=()=>{view='upcoming';render()};
 function toggleTheme(){document.body.classList.toggle('dark');localStorage.setItem('remind-theme',document.body.classList.contains('dark')?'dark':'light')}
 $('#themeBtn').onclick=toggleTheme;$('#settingsTheme').onclick=toggleTheme;if(localStorage.getItem('remind-theme')==='dark')document.body.classList.add('dark');
-const isNativeApp=()=>!!window.Capacitor?.isNativePlatform?.();
+const isNativeApp=()=>location.hostname==='localhost'||location.protocol==='capacitor:'||!!window.Capacitor?.isNativePlatform?.();
 $('#generateLinkCodeBtn')?.addEventListener('click',async()=>{
  const button=$('#generateLinkCodeBtn');button.disabled=true;button.textContent='Generating…';
  try{
@@ -223,6 +223,7 @@ $('#notifyBtn').onclick=async()=>{
  try{
   if(isNativeApp()){
    if(!account)throw new Error('Secure cloud session is not ready. Please try again.');
+   if(!window.remindNative)throw new Error('Native notification support is still loading. Try again in a moment.');
    await window.remindNative.initialize({onToken:async(token,channelId)=>{
     await notifierRequest('/api/push/native-subscribe',{method:'POST',body:JSON.stringify({token,channelId})});
    }});
