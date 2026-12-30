@@ -153,6 +153,17 @@ async function setSound(key) {
   return SOUND_OPTIONS[key].name;
 }
 
+async function requestMicrophonePermission() {
+  let permission = await SpeechRecognition.checkPermissions();
+  if (permission?.speechRecognition !== 'granted') {
+    permission = await SpeechRecognition.requestPermissions();
+  }
+  if (permission?.speechRecognition !== 'granted') {
+    throw new Error('Microphone permission was not granted. Enable Microphone for Remind in Android app permissions.');
+  }
+  return true;
+}
+
 async function startSpeechRecognition(language = 'en-NG') {
   const availability = await SpeechRecognition.available();
   if (!availability?.available) {
@@ -222,6 +233,7 @@ window.remindNative = {
   initialize,
   register,
   startSpeechRecognition,
+  requestMicrophonePermission,
   stopSpeechRecognition,
   speak,
   playRecordedAudio,
