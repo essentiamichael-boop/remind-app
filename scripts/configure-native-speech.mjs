@@ -146,4 +146,19 @@ if (!source.includes('REMIND_NATIVE_SPEECH_SHUTDOWN')) {
   source = source.slice(0, end) + shutdown + '\n' + source.slice(end);
 }
 fs.writeFileSync(mainActivity, source);
-console.log('Configured native Android text-to-speech and recorded-audio playback.');
+
+const manifestPath = path.join('android', 'app', 'src', 'main', 'AndroidManifest.xml');
+if (!fs.existsSync(manifestPath)) throw new Error('Generated Android manifest was not found.');
+let manifest = fs.readFileSync(manifestPath, 'utf8');
+if (!manifest.includes('android.intent.action.TTS_SERVICE')) {
+  const queries = `
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+    </queries>
+`;
+  manifest = manifest.replace(/<application\\b/, queries + '\\n    <application');
+  fs.writeFileSync(manifestPath, manifest);
+}
+console.log('Configured native Android text-to-speech, recorded-audio playback, and TTS service visibility.');
