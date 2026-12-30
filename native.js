@@ -223,6 +223,8 @@ window.remindNative = {
   register,
   startSpeechRecognition,
   stopSpeechRecognition,
+  speak,
+  playRecordedAudio,
   minimizeApp: () => App.minimizeApp(),
   setSound,
   getSound: selectedSound,
