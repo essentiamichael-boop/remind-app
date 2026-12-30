@@ -13,6 +13,7 @@ body.dark{--bar:#211e52;--muted:#b3b5d8}
 .theme-btn{--icon:var(--i-moon)}body.dark .theme-btn{--icon:var(--i-sun)}
 .check.done{font-size:14px;font-weight:800}
 .top-brand{display:none}
+.brand-dot{color:var(--sky2)}
 
 /* hero: the invitation to speak */
 .welcome-row{flex-wrap:wrap;gap:18px}
@@ -142,7 +143,7 @@ body:has(.modal-backdrop:not(.hidden),.voice-backdrop:not(.hidden),.voice-librar
 .voice-fab:hover{transform:translateX(-50%)}
 .fab-orb{width:70px;height:70px}
 .fab-orb .ico{width:31px;height:31px}
-.fab-label{position:absolute;top:calc(100% + 1px);left:50%;transform:translateX(-50%);white-space:nowrap;font-size:9.5px;font-weight:800}
+.fab-label{position:absolute;top:calc(100% + 9px);left:50%;transform:translateX(-50%);white-space:nowrap;font-size:10px;line-height:normal;font-weight:700}
 .toast{bottom:calc(136px + env(safe-area-inset-bottom))}
 }
 @media(max-width:360px){
@@ -151,7 +152,7 @@ body:has(.modal-backdrop:not(.hidden),.voice-backdrop:not(.hidden),.voice-librar
 .tabbar:has([data-view=upcoming].active)::after{left:calc(3px + var(--col))}
 .tabbar:has([data-view=completed].active)::after{left:calc(3px + var(--col)*3.35)}
 .tabbar:has([data-view=settings].active)::after{left:calc(3px + var(--col)*4.35)}
-.tabbar .nav-item{font-size:8.5px}.fab-label{font-size:8px}
+.tabbar .nav-item{font-size:8.5px}.fab-label{font-size:8.5px;top:calc(100% + 10.5px)}
 .section-heading h2{font-size:17px}#viewAllBtn{display:none}
 .stat-top{font-size:10px}
 }
