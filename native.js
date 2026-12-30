@@ -153,18 +153,6 @@ async function scheduleLocalNotifications(notifications = []) {
     throw new Error('Allow notifications for Remind so offline reminders can alert you.');
   }
 
-  // Android 12+ may require the user to allow exact alarms in system settings.
-  if (typeof LocalNotifications.checkExactNotificationSetting === 'function') {
-    try {
-      const exact = await LocalNotifications.checkExactNotificationSetting();
-      if (exact?.exact_alarm === false && typeof LocalNotifications.changeExactNotificationSetting === 'function') {
-        await LocalNotifications.changeExactNotificationSetting();
-      }
-    } catch (error) {
-      console.warn('Exact alarm access could not be checked automatically.', error);
-    }
-  }
-
   const pending = await LocalNotifications.getPending();
   if (pending.notifications?.length) {
     await LocalNotifications.cancel({ notifications: pending.notifications });
