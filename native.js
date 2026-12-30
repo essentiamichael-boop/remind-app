@@ -212,6 +212,24 @@ async function speak(message) {
   return true;
 }
 
+async function startVoiceRecording() {
+  const bridge = window.RemindAndroidSpeech;
+  if (!bridge || typeof bridge.startRecording !== 'function') throw new Error('Native Android recording is unavailable in this build.');
+  if (!bridge.startRecording()) throw new Error('Android could not start microphone recording. Check Remind microphone permission in Android settings.');
+  return true;
+}
+
+async function stopVoiceRecording() {
+  const bridge = window.RemindAndroidSpeech;
+  if (!bridge || typeof bridge.stopRecording !== 'function') throw new Error('Native Android recording is unavailable in this build.');
+  const encoded = bridge.stopRecording();
+  if (!encoded) throw new Error('No audio was captured. Please try recording again.');
+  const binary = atob(encoded);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return new Blob([bytes], { type: 'audio/mp4' });
+}
+
 async function playRecordedAudio(blob) {
   const bridge = window.RemindAndroidSpeech;
   if (!bridge || typeof bridge.playAudio !== 'function') throw new Error('Native Android audio playback is unavailable.');
@@ -237,6 +255,8 @@ window.remindNative = {
   stopSpeechRecognition,
   speak,
   playRecordedAudio,
+  startVoiceRecording,
+  stopVoiceRecording,
   minimizeApp: () => App.minimizeApp(),
   setSound,
   getSound: selectedSound,
