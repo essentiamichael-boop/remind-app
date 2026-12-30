@@ -318,91 +318,14 @@ function voiceRemember(reminder){if(!reminder)return;voiceLastReminderId=reminde
 function voicePanel(open){const panel=$('#voiceDialog');if(!panel)return;panel.classList.toggle('hidden',!open);if(open){if(matchMedia('(pointer:fine)').matches)$('#voiceInput')?.focus();if(!$('#voiceMessages').children.length)voiceAddMessage('assistant','Hi. I can create, find, reschedule, complete, cancel and repeat reminders. You can speak or type.')}else if(voiceListening&&voiceRecognition){try{voiceRecognition.stop()}catch(e){}}}
 function voiceAddMessage(role,message){const list=$('#voiceMessages'),item=document.createElement('div');item.className='voice-message '+role;item.textContent=message;list.append(item);list.scrollTop=list.scrollHeight}
 async function voiceSpeak(message){
- try{
-  const clip=await voiceLibraryGet(message);
-  if(clip){
-   if(isNativeApp()&&window.remindNative?.playRecordedAudio){await window.remindNative.playRecordedAudio(clip);return}
-   window.speechSynthesis?.cancel?.();
-   const url=URL.createObjectURL(clip),audio=new Audio(url);
-   audio.onended=()=>URL.revokeObjectURL(url);audio.onerror=()=>URL.revokeObjectURL(url);
-   await audio.play();return;
+  if(isNativeApp()&&window.remindNative?.speak){
+   try{await window.remindNative.speak(message);return}
+   catch(e){console.warn('Native Android speech unavailable; trying browser speech',e)}
   }
- }catch(e){console.warn('Recorded voice playback unavailable; using standard speech',e)}
- if(isNativeApp()&&window.remindNative?.speak){
-  try{await window.remindNative.speak(message);return}
-  catch(e){console.warn('Native Android speech unavailable; trying browser speech',e)}
+  if(!('speechSynthesis'in window)||!window.SpeechSynthesisUtterance)return;
+  try{speechSynthesis.cancel();const utterance=new SpeechSynthesisUtterance(message);utterance.lang='en-NG';utterance.rate=1;utterance.pitch=1;speechSynthesis.speak(utterance)}catch(e){console.warn('Speech output unavailable',e)}
  }
- if(!('speechSynthesis'in window)||!window.SpeechSynthesisUtterance)return;
- try{speechSynthesis.cancel();const utterance=new SpeechSynthesisUtterance(message);utterance.lang='en-NG';utterance.rate=1;utterance.pitch=1;speechSynthesis.speak(utterance)}catch(e){console.warn('Speech output unavailable',e)}
-}
-const VOICE_PHRASES=[
- {id:'welcome',text:'Hi. I can create, find, reschedule, complete, cancel and repeat reminders. You can speak or type.'},
- {id:'saved',text:'Saved on this device. It will sync when the cloud connection is available.'},
- {id:'cloud-failed',text:'I added it on this device, but cloud saving failed. I will retry syncing it.'},
- {id:'ready',text:'I can help with reminders. Try “Remind me tomorrow at 8 AM to call John” or “What do I have tomorrow?”'},
- {id:'cancelled',text:'Okay. I have kept that reminder.'},
- {id:'confirm',text:'Please say yes to cancel it, or no to keep it.'},
- {id:'time',text:'What time should I remind you?'},
- {id:'date',text:'What date should I use?'}
-];
-let voiceDbPromise=null,voiceRecorder=null,voiceRecordStream=null,voiceRecordChunks=[],voiceNativeRecording=false;
-function voiceDb(){if(voiceDbPromise)return voiceDbPromise;voiceDbPromise=new Promise((resolve,reject)=>{const req=indexedDB.open('remind-personal-voice-v1',1);req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains('clips'))req.result.createObjectStore('clips',{keyPath:'id'})};req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error)});return voiceDbPromise}
-async function voiceLibraryGet(message){
- const normalized=String(message||'').toLowerCase().replace(/\s+/g,' ').trim();
- let phrase=VOICE_PHRASES.find(p=>p.text.toLowerCase()===normalized);
- if(!phrase){
-  const id=(/\b(date|day)\b/.test(normalized)&&/\b(what|which|use|choose|should)\b/.test(normalized)?'date':null)||
-   (/\btime\b/.test(normalized)&&/\b(what|which|use|choose|should|remind)\b/.test(normalized)?'time':null)||
-   (/\b(cancel|keep)\b/.test(normalized)&&/\b(yes|no|confirm|want)\b/.test(normalized)?'confirm':null)||
-   (/\bkept that reminder\b/.test(normalized)?'cancelled':null)||
-   (/\bsaved on this device\b/.test(normalized)?'saved':null)||
-   (/\bcloud saving failed\b/.test(normalized)?'cloud-failed':null)||
-   (/\bhelp with reminders\b/.test(normalized)?'ready':null);
-  phrase=VOICE_PHRASES.find(p=>p.id===id);
  }
- if(!phrase)return null;
- const db=await voiceDb();
- return new Promise((resolve,reject)=>{const tx=db.transaction('clips','readonly'),req=tx.objectStore('clips').get(phrase.id);req.onsuccess=()=>resolve(req.result?.blob||null);req.onerror=()=>reject(req.error)});
-}
-async function voiceLibrarySave(id,blob){const db=await voiceDb();return new Promise((resolve,reject)=>{const tx=db.transaction('clips','readwrite');tx.objectStore('clips').put({id,blob});tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error)})}
-async function voiceLibraryDelete(id){const db=await voiceDb();return new Promise((resolve,reject)=>{const tx=db.transaction('clips','readwrite');tx.objectStore('clips').delete(id);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error)})}
-async function voiceLibraryHas(id){const db=await voiceDb();return new Promise((resolve,reject)=>{const req=db.transaction('clips','readonly').objectStore('clips').get(id);req.onsuccess=()=>resolve(!!req.result);req.onerror=()=>reject(req.error)})}
-function voiceLibraryRender(){const list=$('#voiceLibraryList');if(!list)return;list.innerHTML='';VOICE_PHRASES.forEach(p=>{const row=document.createElement('div');row.className='voice-library-item';const copy=document.createElement('div'),name=document.createElement('strong'),sample=document.createElement('p'),status=document.createElement('small');name.textContent=p.id==='welcome'?'Welcome message':p.id==='saved'?'Saved confirmation':p.id==='cloud-failed'?'Cloud sync fallback':p.id==='ready'?'Help prompt':p.id==='cancelled'?'Keep reminder confirmation':p.id==='confirm'?'Cancellation question':p.id==='time'?'Ask for a time':'Ask for a date';sample.textContent=p.text;status.className='voice-record-status';copy.append(name,sample,status);const actions=document.createElement('div');actions.className='voice-record-actions';const record=document.createElement('button');record.className='secondary-btn';record.type='button';record.dataset.voiceRecord=p.id;record.textContent='Record';const play=document.createElement('button');play.className='secondary-btn';play.type='button';play.dataset.voicePlay=p.id;play.textContent='Play';const remove=document.createElement('button');remove.className='secondary-btn';remove.type='button';remove.dataset.voiceDelete=p.id;remove.textContent='Remove';actions.append(record,play,remove);row.append(copy,actions);list.append(row);voiceLibraryHas(p.id).then(has=>{status.textContent=has?'Your recording is saved.':'Using the standard voice.';play.disabled=!has;remove.disabled=!has;record.textContent=has?'Replace recording':'Record'}).catch(()=>{status.textContent='Recording storage is unavailable.'})})}
-function voiceLibraryOpen(open){const dialog=$('#voiceLibraryDialog');if(!dialog)return;dialog.classList.toggle('hidden',!open);if(open)voiceLibraryRender();else if(voiceRecorder?.state==='recording')voiceRecorder.stop()}
-$('#voiceLibraryBtn')?.addEventListener('click',()=>voiceLibraryOpen(true));
-$('#voiceLibraryClose')?.addEventListener('click',()=>voiceLibraryOpen(false));
-$('#voiceLibraryDialog')?.addEventListener('click',e=>{if(e.target.id==='voiceLibraryDialog')voiceLibraryOpen(false)});
-$('#voiceLibraryList')?.addEventListener('click',async e=>{
- const record=e.target.closest('[data-voice-record]'),play=e.target.closest('[data-voice-play]'),remove=e.target.closest('[data-voice-delete]');
- if(record){
-  if(isNativeApp()){
-   try{
-    if(voiceNativeRecording){
-     const blob=await window.remindNative.stopVoiceRecording();
-     voiceNativeRecording=false;
-     record.classList.remove('recording');
-     if(blob?.size){await voiceLibrarySave(record.dataset.voiceRecord,blob);toast('Your voice recording has been saved.')}
-     else toast('No audio was captured. Please try again.');
-     voiceLibraryRender();
-    }else{
-     if(!window.remindNative?.requestMicrophonePermission||!window.remindNative?.startVoiceRecording)throw new Error('Native recording support is not ready in this APK.');
-     await window.remindNative.requestMicrophonePermission();
-     await window.remindNative.startVoiceRecording();
-     voiceNativeRecording=true;
-     record.textContent='Stop recording';
-     record.classList.add('recording');
-     toast('Recording… speak the phrase, then tap Stop recording.');
-    }
-   }catch(error){voiceNativeRecording=false;record.classList.remove('recording');console.error('Remind native recording failed',error);toast(error?.message||'Android microphone recording failed.')}
-   return;
-  }
-  if(voiceRecorder?.state==='recording'){voiceRecorder.stop();toast('Saving your recording…');return}
-  if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder){toast('Audio recording is not supported in this browser.');return}
-  try{voiceRecordStream=await navigator.mediaDevices.getUserMedia({audio:true});voiceRecordChunks=[];const mime=['audio/webm;codecs=opus','audio/webm','audio/mp4'].find(x=>MediaRecorder.isTypeSupported?.(x));voiceRecorder=new MediaRecorder(voiceRecordStream,mime?{mimeType:mime}:undefined);const id=record.dataset.voiceRecord;record.textContent='Stop recording';record.classList.add('recording');voiceRecorder.ondataavailable=event=>{if(event.data.size)voiceRecordChunks.push(event.data)};voiceRecorder.onstop=async()=>{voiceRecordStream?.getTracks().forEach(track=>track.stop());const blob=new Blob(voiceRecordChunks,{type:voiceRecorder.mimeType||'audio/webm'});try{if(blob.size){await voiceLibrarySave(id,blob);toast('Your voice recording has been saved.')}else toast('No audio was captured. Please try again.')}catch(error){toast('Could not save the recording on this device.')}voiceLibraryRender()};voiceRecorder.start();toast('Recording… speak the phrase, then tap Stop recording.')}catch(error){console.error('Remind voice recording failed',error);toast(error?.message||'Microphone access was not available. Enable microphone permission for Remind in Android settings.')}
- }else if(play){try{const phrase=VOICE_PHRASES.find(p=>p.id===play.dataset.voicePlay),blob=await voiceLibraryGet(phrase.text);if(blob){if(isNativeApp()&&window.remindNative?.playRecordedAudio)await window.remindNative.playRecordedAudio(blob);else{const url=URL.createObjectURL(blob),audio=new Audio(url);audio.onended=()=>URL.revokeObjectURL(url);await audio.play()}}}catch(error){toast('Could not play this recording.')}}
- else if(remove){try{await voiceLibraryDelete(remove.dataset.voiceDelete);voiceLibraryRender();toast('Recording removed. Remind will use its standard voice for that phrase.')}catch(error){toast('Could not remove this recording.')}}
-});
-
 function voiceReply(message,speak=null){voiceAddMessage('assistant',message);const needsSpokenFollowUp=speak===true||(speak===null&&(/[?]\s*$/.test(message)||/^(Please (?:say|specify|tell me)|I still need)/i.test(message)));if(needsSpokenFollowUp)voiceSpeak(message);$('#voiceStatus').textContent='Ready when you are'}
 function voiceStatus(message){$('#voiceStatus').textContent=message}
 function voiceAddDays(date,days){const p=date.split('-').map(Number),d=new Date(Date.UTC(p[0],p[1]-1,p[2]+days));return d.toISOString().slice(0,10)}
