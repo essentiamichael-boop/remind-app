@@ -1,6 +1,7 @@
 import { Capacitor } from '@capacitor/core';
 import { App } from '@capacitor/app';
 import { PushNotifications } from '@capacitor/push-notifications';
+import { LocalNotifications } from '@capacitor/local-notifications';
 import { SpeechRecognition } from '@capacitor-community/speech-recognition';
 
 window.Capacitor = Capacitor;
@@ -143,6 +144,36 @@ async function setSound(key) {
   return SOUND_OPTIONS[key].name;
 }
 
+async function scheduleLocalNotifications(notifications = []) {
+  let permission = await LocalNotifications.checkPermissions();
+  if (permission.display !== 'granted') {
+    permission = await LocalNotifications.requestPermissions();
+  }
+  if (permission.display !== 'granted') {
+    throw new Error('Allow notifications for Remind so offline reminders can alert you.');
+  }
+
+  // Android 12+ may require the user to allow exact alarms in system settings.
+  if (typeof LocalNotifications.checkExactNotificationSetting === 'function') {
+    try {
+      const exact = await LocalNotifications.checkExactNotificationSetting();
+      if (exact?.exact_alarm === false && typeof LocalNotifications.changeExactNotificationSetting === 'function') {
+        await LocalNotifications.changeExactNotificationSetting();
+      }
+    } catch (error) {
+      console.warn('Exact alarm access could not be checked automatically.', error);
+    }
+  }
+
+  const pending = await LocalNotifications.getPending();
+  if (pending.notifications?.length) {
+    await LocalNotifications.cancel({ notifications: pending.notifications });
+  }
+  if (!notifications.length) return { scheduled: 0 };
+  await LocalNotifications.schedule({ notifications });
+  return { scheduled: notifications.length };
+}
+
 async function startSpeechRecognition(language = 'en-NG') {
   const availability = await SpeechRecognition.available();
   if (!availability?.available) {
@@ -203,6 +234,7 @@ App.addListener('backButton', () => {
 window.remindNative = {
   initialize,
   register,
+  scheduleLocalNotifications,
   startSpeechRecognition,
   stopSpeechRecognition,
   speak,
