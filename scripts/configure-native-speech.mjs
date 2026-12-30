@@ -1,0 +1,139 @@
+import fs from 'node:fs';
+import path from 'node:path';
+
+const javaRoot = path.join('android', 'app', 'src', 'main', 'java');
+if (!fs.existsSync(javaRoot)) throw new Error('Generated Android Java source directory was not found.');
+
+function findMainActivity(directory) {
+  for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+    const fullPath = path.join(directory, entry.name);
+    if (entry.isDirectory()) {
+      const found = findMainActivity(fullPath);
+      if (found) return found;
+    } else if (entry.isFile() && entry.name === 'MainActivity.java') return fullPath;
+  }
+  return null;
+}
+const mainActivity = findMainActivity(javaRoot);
+if (!mainActivity) throw new Error('Capacitor MainActivity.java was not generated.');
+let source = fs.readFileSync(mainActivity, 'utf8');
+const packageMatch = source.match(/^package\s+([\w.]+);/m);
+if (!packageMatch) throw new Error('Could not determine the Android package name.');
+const packageName = packageMatch[1];
+const packageDir = path.dirname(mainActivity);
+const bridgePath = path.join(packageDir, 'RemindSpeechBridge.java');
+const bridgeSource = `package ${packageName};
+
+import android.content.Context;
+import android.media.MediaPlayer;
+import android.speech.tts.TextToSpeech;
+import android.util.Base64;
+import android.webkit.JavascriptInterface;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.util.Locale;
+
+public final class RemindSpeechBridge {
+    private final Context context;
+    private TextToSpeech textToSpeech;
+    private boolean speechReady = false;
+    private MediaPlayer player;
+
+    public RemindSpeechBridge(Context context) {
+        this.context = context.getApplicationContext();
+        textToSpeech = new TextToSpeech(this.context, status -> {
+            if (status == TextToSpeech.SUCCESS) {
+                int result = textToSpeech.setLanguage(new Locale("en", "NG"));
+                if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
+                    textToSpeech.setLanguage(Locale.US);
+                }
+                textToSpeech.setSpeechRate(1.0f);
+                speechReady = true;
+            }
+        });
+    }
+
+    @JavascriptInterface
+    public void speak(String message) {
+        if (textToSpeech == null || !speechReady || message == null || message.trim().isEmpty()) return;
+        textToSpeech.speak(message, TextToSpeech.QUEUE_FLUSH, null, "remind-voice-response");
+    }
+
+    @JavascriptInterface
+    public synchronized void playAudio(String base64Audio) {
+        if (base64Audio == null || base64Audio.isEmpty()) return;
+        try {
+            byte[] bytes = Base64.decode(base64Audio, Base64.DEFAULT);
+            File audioFile = File.createTempFile("remind-voice-", ".audio", context.getCacheDir());
+            try (FileOutputStream output = new FileOutputStream(audioFile)) {
+                output.write(bytes);
+                output.flush();
+            }
+            if (player != null) {
+                try { player.stop(); } catch (Exception ignored) {}
+                player.release();
+                player = null;
+            }
+            player = new MediaPlayer();
+            player.setDataSource(audioFile.getAbsolutePath());
+            player.setOnCompletionListener(mp -> {
+                mp.release();
+                synchronized (RemindSpeechBridge.this) { if (player == mp) player = null; }
+                audioFile.delete();
+            });
+            player.setOnErrorListener((mp, what, extra) -> {
+                mp.release();
+                synchronized (RemindSpeechBridge.this) { if (player == mp) player = null; }
+                audioFile.delete();
+                return true;
+            });
+            player.prepareAsync();
+            player.setOnPreparedListener(MediaPlayer::start);
+        } catch (Exception error) {
+            if (player != null) { player.release(); player = null; }
+        }
+    }
+
+    public void shutdown() {
+        if (textToSpeech != null) {
+            textToSpeech.stop();
+            textToSpeech.shutdown();
+            textToSpeech = null;
+        }
+        if (player != null) {
+            try { player.stop(); } catch (Exception ignored) {}
+            player.release();
+            player = null;
+        }
+    }
+}
+`;
+fs.writeFileSync(bridgePath, bridgeSource);
+
+if (!source.includes('REMIND_NATIVE_SPEECH_BRIDGE')) {
+  const setup = `
+        // REMIND_NATIVE_SPEECH_BRIDGE
+        getBridge().getWebView().addJavascriptInterface(
+            new RemindSpeechBridge(this), "RemindAndroidSpeech"
+        );
+`;
+  const superOnCreate = /super\\.onCreate\\(savedInstanceState\\);/;
+  if (!superOnCreate.test(source)) throw new Error('Could not locate MainActivity.onCreate.');
+  source = source.replace(superOnCreate, match => match + '\\n' + setup);
+}
+if (!source.includes('REMIND_NATIVE_SPEECH_SHUTDOWN')) {
+  const shutdown = `
+    // REMIND_NATIVE_SPEECH_SHUTDOWN
+    @Override
+    public void onDestroy() {
+        if (getBridge() != null && getBridge().getWebView() != null) {
+            getBridge().getWebView().removeJavascriptInterface("RemindAndroidSpeech");
+        }
+        super.onDestroy();
+    }
+`;
+  const end = source.lastIndexOf('}');
+  source = source.slice(0, end) + shutdown + '\\n' + source.slice(end);
+}
+fs.writeFileSync(mainActivity, source);
+console.log('Configured native Android text-to-speech and recorded-audio playback.');
