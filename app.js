@@ -37,7 +37,7 @@ function render(){
 function importChatGPTReminderFromUrl(){
  const params=new URLSearchParams(window.location.search);
  if(params.get('addReminder')!=='1')return;
- const title=(params.get('title')||'').trim().slice(0,100);
+ const title=sentenceCase((params.get('title')||'').slice(0,100));
  const date=params.get('date')||'';
  const time=params.get('time')||'';
  const description=(params.get('description')||'').trim().slice(0,2000);
@@ -173,7 +173,7 @@ $('#reminderForm').addEventListener('submit',async e=>{
  e.preventDefault();
  const f=e.currentTarget;
  const existing=editingId?reminders.find(x=>x.id===editingId):null;
- const r={id:editingId||crypto.randomUUID(),title:f.elements.namedItem('title').value.trim(),description:f.elements.namedItem('description').value.trim(),date:f.elements.namedItem('date').value,time:f.elements.namedItem('time').value,status:existing?.status||'pending',source:existing?.source||'manual',recurrence_rule:f.elements.namedItem('repeat').value||'none',timezone:'Africa/Lagos',_dirty:!cloudReady||!!existing?._dirty};
+ const r={id:editingId||crypto.randomUUID(),title:sentenceCase(f.elements.namedItem('title').value),description:f.elements.namedItem('description').value.trim(),date:f.elements.namedItem('date').value,time:f.elements.namedItem('time').value,status:existing?.status||'pending',source:existing?.source||'manual',recurrence_rule:f.elements.namedItem('repeat').value||'none',timezone:'Africa/Lagos',_dirty:!cloudReady||!!existing?._dirty};
  if(existing)Object.assign(existing,r);else reminders.push(r);
  save();closeModal();f.reset();editingId=null;
  view=r.status==='completed'?'completed':'today';render();
@@ -377,6 +377,7 @@ function voiceFindReminder(query){
  const matches=reminders.filter(r=>r.status==='pending').map(r=>({r,score:words.reduce((n,w)=>n+(r.title.toLowerCase().includes(w)?1:0),0)})).filter(x=>x.score>0).sort((a,b)=>b.score-a.score);
  if(!matches.length||matches.length>1&&matches[0].score===matches[1].score)return null;return matches[0].r;
 }
+async function sentenceCase(value){const s=String(value||'').trim();return s?s.charAt(0).toLocaleUpperCase()+s.slice(1):''}
 async function voicePersist(reminder){
  voiceRemember(reminder);
  reminders.push(reminder);
