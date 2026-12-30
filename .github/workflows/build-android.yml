@@ -45,7 +45,7 @@ jobs:
         run: node --check native-loader.js && node --check native.js
 
       - name: Validate build scripts
-        run: node --check scripts/generate-sounds.mjs && node --check scripts/configure-android-signing.mjs && node --check scripts/configure-notification-icon.mjs && node --check scripts/configure-alarm-channel.mjs
+        run: node --check scripts/configure-native-speech.mjs && node --check scripts/generate-sounds.mjs && node --check scripts/configure-android-signing.mjs && node --check scripts/configure-notification-icon.mjs && node --check scripts/configure-alarm-channel.mjs
 
       - name: Build web app
         run: npm run build
