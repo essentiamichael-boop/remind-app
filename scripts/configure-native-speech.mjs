@@ -37,6 +37,7 @@ public final class RemindSpeechBridge {
     private final Context context;
     private TextToSpeech textToSpeech;
     private boolean speechReady = false;
+    private String pendingMessage;
     private MediaPlayer player;
 
     public RemindSpeechBridge(Context context) {
@@ -49,13 +50,15 @@ public final class RemindSpeechBridge {
                 }
                 textToSpeech.setSpeechRate(1.0f);
                 speechReady = true;
+                if (pendingMessage != null) { textToSpeech.speak(pendingMessage, TextToSpeech.QUEUE_FLUSH, null, "remind-voice-response"); pendingMessage = null; }
             }
         });
     }
 
     @JavascriptInterface
     public void speak(String message) {
-        if (textToSpeech == null || !speechReady || message == null || message.trim().isEmpty()) return;
+        if (textToSpeech == null || message == null || message.trim().isEmpty()) return;
+        if (!speechReady) { pendingMessage = message; return; }
         textToSpeech.speak(message, TextToSpeech.QUEUE_FLUSH, null, "remind-voice-response");
     }
 
@@ -88,7 +91,7 @@ public final class RemindSpeechBridge {
                 return true;
             });
             player.prepareAsync();
-            player.setOnPreparedListener(MediaPlayer::start);
+            player.setOnPreparedListener(mp -> mp.start());
         } catch (Exception error) {
             if (player != null) { player.release(); player = null; }
         }
