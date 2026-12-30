@@ -111,9 +111,9 @@ public final class RemindSpeechBridge {
 fs.writeFileSync(bridgePath, bridgeSource);
 
 if (!source.includes('REMIND_NATIVE_SPEECH_FIELD')) {
-  const classDeclaration = /(public class MainActivity[^\\{]*\\{)/;
+  const classDeclaration = /(public class MainActivity[^\{]*\{)/;
   if (!classDeclaration.test(source)) throw new Error('Could not locate the MainActivity class declaration.');
-  source = source.replace(classDeclaration, match => match + '\\n    // REMIND_NATIVE_SPEECH_FIELD\\n    private RemindSpeechBridge remindSpeechBridge;\\n');
+  source = source.replace(classDeclaration, match => match + '\n    // REMIND_NATIVE_SPEECH_FIELD\n    private RemindSpeechBridge remindSpeechBridge;\n');
 }
 if (!source.includes('REMIND_NATIVE_SPEECH_BRIDGE')) {
   const setup = `
@@ -123,9 +123,9 @@ if (!source.includes('REMIND_NATIVE_SPEECH_BRIDGE')) {
             remindSpeechBridge, "RemindAndroidSpeech"
         );
 `;
-  const superOnCreate = /super\\.onCreate\\(savedInstanceState\\);/;/;
+  const superOnCreate = /super\.onCreate\(savedInstanceState\);/;
   if (!superOnCreate.test(source)) throw new Error('Could not locate MainActivity.onCreate.');
-  source = source.replace(superOnCreate, match => match + '\\n' + setup);
+  source = source.replace(superOnCreate, match => match + '\n' + setup);
 }
 if (!source.includes('REMIND_NATIVE_SPEECH_SHUTDOWN')) {
   const shutdown = `
@@ -140,7 +140,7 @@ if (!source.includes('REMIND_NATIVE_SPEECH_SHUTDOWN')) {
     }
 `;
   const end = source.lastIndexOf('}');
-  source = source.slice(0, end) + shutdown + '\\n' + source.slice(end);
+  source = source.slice(0, end) + shutdown + '\n' + source.slice(end);
 }
 fs.writeFileSync(mainActivity, source);
 console.log('Configured native Android text-to-speech and recorded-audio playback.');
