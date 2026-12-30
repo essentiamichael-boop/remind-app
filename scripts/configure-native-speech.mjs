@@ -158,7 +158,7 @@ if (!manifest.includes('android.intent.action.TTS_SERVICE')) {
         </intent>
     </queries>
 `;
-  manifest = manifest.replace(/<application\\b/, queries + '\\n    <application');
+  manifest = manifest.replace(/<application\b/, queries + '\n    <application');
   fs.writeFileSync(manifestPath, manifest);
 }
 console.log('Configured native Android text-to-speech, recorded-audio playback, and TTS service visibility.');
