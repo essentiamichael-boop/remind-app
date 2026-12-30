@@ -501,9 +501,27 @@ async function voiceProcess(rawText){
  if(/\b(remind me|set (?:a )?reminder|create (?:a )?reminder|add (?:a )?reminder)\b/.test(s)){voiceBeginCreate(text);return}
  voiceReply('I can help with reminders. Try “Remind me tomorrow at 8 AM to call John” or “What do I have tomorrow?”');
 }
-function voiceStartListening(language='en-NG'){
+async function voiceStartListening(language='en-NG'){
+ if(voiceListening){
+  if(isNativeApp()&&window.remindNative?.stopSpeechRecognition)await window.remindNative.stopSpeechRecognition();
+  else if(voiceRecognition){try{voiceRecognition.stop()}catch(e){}}
+  return;
+ }
+ if(isNativeApp()&&window.remindNative?.startSpeechRecognition){
+  voiceListening=true;$('#voiceMicBtn').classList.add('listening');$('#voiceMicBtn').textContent='■';voiceStatus('Listening… speak now');
+  try{
+   const transcript=await window.remindNative.startSpeechRecognition(language);
+   if(transcript){$('#voiceInput').value=transcript;voiceProcess(transcript)}
+   else voiceStatus('I didn’t catch that. Tap the microphone and try again.');
+  }catch(error){
+   console.error('Native speech recognition failed',error);
+   voiceStatus(error?.message||'Could not start the microphone. Check Remind’s microphone permission and try again.');
+  }finally{
+   voiceListening=false;$('#voiceMicBtn').classList.remove('listening');$('#voiceMicBtn').textContent='🎙';
+  }
+  return;
+ }
  const Speech=window.SpeechRecognition||window.webkitSpeechRecognition;if(!Speech){voiceStatus('Voice recognition is not available in this browser. Type your command below.');$('#voiceInput').focus();return}
- if(voiceListening){try{voiceRecognition.stop()}catch(e){}return}
  voiceRecognition=new Speech();voiceRecognition.lang=language;voiceRecognition.interimResults=true;voiceRecognition.continuous=false;voiceRecognition.maxAlternatives=1;
  voiceRecognition.onstart=()=>{voiceListening=true;$('#voiceMicBtn').classList.add('listening');$('#voiceMicBtn').textContent='■';voiceStatus('Listening… speak now')};
  voiceRecognition.onresult=event=>{let final='';for(let i=event.resultIndex;i<event.results.length;i++){if(event.results[i].isFinal)final+=event.results[i][0].transcript;else $('#voiceInput').value=event.results[i][0].transcript}if(final){$('#voiceInput').value=final;voiceProcess(final)}};
