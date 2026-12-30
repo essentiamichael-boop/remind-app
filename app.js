@@ -342,7 +342,7 @@ $('#voiceLibraryList')?.addEventListener('click',async e=>{
  else if(remove){try{await voiceLibraryDelete(remove.dataset.voiceDelete);voiceLibraryRender();toast('Recording removed. Remind will use its standard voice for that phrase.')}catch(error){toast('Could not remove this recording.')}}
 });
 
-function voiceReply(message,speak=true){voiceAddMessage('assistant',message);if(speak)voiceSpeak(message);$('#voiceStatus').textContent='Ready when you are'}
+function voiceReply(message,speak=null){voiceAddMessage('assistant',message);const needsSpokenFollowUp=speak===true||(speak===null&&(/[?]\s*$/.test(message)||/^(Please (?:say|specify|tell me)|I still need)/i.test(message)));if(needsSpokenFollowUp)voiceSpeak(message);$('#voiceStatus').textContent='Ready when you are'}
 function voiceStatus(message){$('#voiceStatus').textContent=message}
 function voiceAddDays(date,days){const p=date.split('-').map(Number),d=new Date(Date.UTC(p[0],p[1]-1,p[2]+days));return d.toISOString().slice(0,10)}
 function voiceWeekday(date){return new Date(date+'T12:00:00Z').getUTCDay()}
