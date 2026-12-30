@@ -68,6 +68,9 @@ jobs:
             echo '::warning::google-services.json is not present; native FCM registration will not work until Firebase is configured.'
           fi
 
+      - name: Configure native Android speech and recording bridge
+        run: node scripts/configure-native-speech.mjs
+
       - name: Configure Android notification icon
         run: node scripts/configure-notification-icon.mjs
 
