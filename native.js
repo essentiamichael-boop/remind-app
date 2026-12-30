@@ -7,7 +7,8 @@ const SOUND_OPTIONS = {
   default: { channelId: 'reminders_default', name: 'Standard tone', sound: 'remind_default.wav' },
   chime: { channelId: 'reminders_chime', name: 'Soft chime', sound: 'remind_chime.wav' },
   bell: { channelId: 'reminders_bell', name: 'Classic bell', sound: 'remind_bell.wav' },
-  digital: { channelId: 'reminders_digital', name: 'Digital tone', sound: 'remind_digital.wav' }
+  digital: { channelId: 'reminders_digital', name: 'Digital tone', sound: 'remind_digital.wav' },
+  alarm: { channelId: 'reminders_alarm', name: 'Phone alarm tone' }
 };
 
 let token = localStorage.getItem('remind-native-fcm-token') || '';
