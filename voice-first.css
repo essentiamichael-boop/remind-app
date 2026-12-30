@@ -53,6 +53,7 @@ body:has(.sidebar .nav-item[data-view=completed].active) #viewAllBtn{display:non
 @keyframes ping{0%{transform:scale(.9);opacity:.8}70%,100%{transform:scale(1.35);opacity:0}}
 .content{padding-bottom:130px}
 .tab-gap{display:none}
+.fab-label b{font-weight:inherit}
 
 /* windows: ease in and out, page behind stays still */
 .voice-backdrop,.voice-library-backdrop{opacity:1;visibility:visible;transition:opacity .25s,visibility 0s}
@@ -143,7 +144,8 @@ body:has(.modal-backdrop:not(.hidden),.voice-backdrop:not(.hidden),.voice-librar
 .voice-fab:hover{transform:translateX(-50%)}
 .fab-orb{width:70px;height:70px}
 .fab-orb .ico{width:31px;height:31px}
-.fab-label{position:absolute;top:calc(100% + 9px);left:50%;transform:translateX(-50%);white-space:nowrap;font-size:10px;line-height:normal;font-weight:700}
+.fab-label{position:absolute;top:calc(100% + 9px);left:50%;transform:translateX(-50%);white-space:nowrap;font-size:0;line-height:0;font-weight:600}
+.fab-label b{display:block;font-size:10px;line-height:normal}
 .toast{bottom:calc(136px + env(safe-area-inset-bottom))}
 }
 @media(max-width:360px){
@@ -152,7 +154,7 @@ body:has(.modal-backdrop:not(.hidden),.voice-backdrop:not(.hidden),.voice-librar
 .tabbar:has([data-view=upcoming].active)::after{left:calc(3px + var(--col))}
 .tabbar:has([data-view=completed].active)::after{left:calc(3px + var(--col)*3.35)}
 .tabbar:has([data-view=settings].active)::after{left:calc(3px + var(--col)*4.35)}
-.tabbar .nav-item{font-size:8.5px}.fab-label{font-size:8.5px;top:calc(100% + 10.5px)}
+.tabbar .nav-item{font-size:8.5px}.fab-label{top:calc(100% + 10.5px)}.fab-label b{font-size:8.5px}
 .section-heading h2{font-size:17px}#viewAllBtn{display:none}
 .stat-top{font-size:10px}
 }
