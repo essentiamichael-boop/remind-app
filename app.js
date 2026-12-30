@@ -347,21 +347,27 @@ function voiceStatus(message){$('#voiceStatus').textContent=message}
 function voiceAddDays(date,days){const p=date.split('-').map(Number),d=new Date(Date.UTC(p[0],p[1]-1,p[2]+days));return d.toISOString().slice(0,10)}
 function voiceWeekday(date){return new Date(date+'T12:00:00Z').getUTCDay()}
 function voiceParseDate(text){
- const s=String(text).toLowerCase(),today=localDate();
- if(/\bday after tomorrow\b/.test(s))return voiceAddDays(today,2);
- if(/\btomorrow\b/.test(s))return voiceAddDays(today,1);
- if(/\btoday\b/.test(s))return today;
+ const s=String(text).toLowerCase().replace(/,/g,' ').replace(/\\s+/g,' ').trim(),today=localDate();
+ if(/\\bday after tomorrow\\b/.test(s))return voiceAddDays(today,2);
+ if(/\\btomorrow\\b/.test(s))return voiceAddDays(today,1);
+ if(/\\btoday\\b/.test(s))return today;
  const names=['sunday','monday','tuesday','wednesday','thursday','friday','saturday'];
- for(let i=0;i<names.length;i++){const re=new RegExp('\\b(?:next\\s+)?'+names[i]+'\\b');if(re.test(s)){let delta=(i-voiceWeekday(today)+7)%7;if(delta===0)delta=7;return voiceAddDays(today,delta)}}
- const iso=s.match(/\b(20\d{2})-(\d{1,2})-(\d{1,2})\b/);
- if(iso){const y=+iso[1],m=+iso[2],d=+iso[3],v=new Date(Date.UTC(y,m-1,d));return v.getUTCFullYear()===y&&v.getUTCMonth()===m-1&&v.getUTCDate()===d?v.toISOString().slice(0,10):null}
- const months=['january','february','march','april','may','june','july','august','september','october','november','december'],monthPattern=months.join('|');
- let m=s.match(new RegExp('\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+('+monthPattern+')(?:\\s+(20\\d{2}))?\\b'));
- let day,month,year;
- if(m){day=+m[1];month=months.indexOf(m[2]);year=+(m[3]||new Date().toLocaleDateString('en-CA',{timeZone:'Africa/Lagos'}).slice(0,4))}
- else{m=s.match(new RegExp('\\b('+monthPattern+')\\s+(\\d{1,2})(?:st|nd|rd|th)?(?:,?\\s+(20\\d{2}))?\\b'));if(!m)return null;month=months.indexOf(m[1]);day=+m[2];year=+(m[3]||new Date().toLocaleDateString('en-CA',{timeZone:'Africa/Lagos'}).slice(0,4))}
- let v=new Date(Date.UTC(year,month,day));if(v.getUTCMonth()!==month||v.getUTCDate()!==day)return null;
- let value=v.toISOString().slice(0,10);if(!m[3]&&value<today){v=new Date(Date.UTC(year+1,month,day));value=v.toISOString().slice(0,10)}return value;
+ for(let i=0;i<names.length;i++){const re=new RegExp('\\\\b(?:next\\\\s+)?'+names[i]+'\\\\b');if(re.test(s)){let delta=(i-voiceWeekday(today)+7)%7;if(delta===0)delta=7;return voiceAddDays(today,delta)}}
+ const valid=(year,month,day)=>{const v=new Date(Date.UTC(year,month-1,day));return v.getUTCFullYear()===year&&v.getUTCMonth()===month-1&&v.getUTCDate()===day?v.toISOString().slice(0,10):null};
+ let m=s.match(/\\b(20\\d{2})[-/](\\d{1,2})[-/](\\d{1,2})\\b/);
+ if(m)return valid(+m[1],+m[2],+m[3]);
+ // Nigeria-style numeric dates: day/month/year (or day/month in the current year).
+ m=s.match(/\\b(\\d{1,2})[/-](\\d{1,2})(?:[/-](20\\d{2}))?\\b/);
+ if(m){let value=valid(+(m[3]||today.slice(0,4)),+m[2],+m[1]);if(value&&!m[3]&&value<today)value=valid(+today.slice(0,4)+1,+m[2],+m[1]);if(value)return value}
+ const months=['january','february','march','april','may','june','july','august','september','october','november','december'],monthPattern=months.join('|'),yearNow=+today.slice(0,4);
+ // Accept "30 December", "30th of December", and "December 30th".
+ m=s.match(new RegExp('\\\\b(\\\\d{1,2})(?:st|nd|rd|th)?\\\\s+(?:of\\\\s+)?('+monthPattern+')(?:\\\\s+(20\\\\d{2}))?\\\\b'));
+ let day,month,year,explicitYear;
+ if(m){day=+m[1];month=months.indexOf(m[2])+1;explicitYear=!!m[3];year=+(m[3]||yearNow)}
+ else{m=s.match(new RegExp('\\\\b('+monthPattern+')\\\\s+(\\\\d{1,2})(?:st|nd|rd|th)?(?:\\\\s+(20\\\\d{2}))?\\\\b'));if(!m)return null;month=months.indexOf(m[1])+1;day=+m[2];explicitYear=!!m[3];year=+(m[3]||yearNow)}
+ let value=valid(year,month,day);if(!value)return null;
+ if(!explicitYear&&value<today)value=valid(year+1,month,day);
+ return value;
 }
 function voiceParseTime(text){
  const s=String(text).toLowerCase(),relative=s.match(/\bin\s+(\d+)\s*(minute|minutes|min|hour|hours|hr|hrs|day|days)\b/);
@@ -449,7 +455,15 @@ async function voiceProcess(rawText){
  if(voicePending?.kind==='title'){const p=voicePending;p.title=text.replace(/^(it is|it’s|its|to)\s+/i,'').trim();p.kind='create';voicePending=p;if(!p.date){voiceReply('When should I remind you?');return}}
  if(voicePending?.kind==='create'){
   const p=voicePending;if(p.ambiguousHour){if(/\b(pm|evening|night|afternoon)\b/i.test(text))p.time=String(p.ambiguousHour%12+12).padStart(2,'0')+':'+String(p.minute||0).padStart(2,'0');else if(/\b(am|morning)\b/i.test(text))p.time=String(p.ambiguousHour%12).padStart(2,'0')+':'+String(p.minute||0).padStart(2,'0');else{voiceReply('Please specify AM or PM.');return}delete p.ambiguousHour}
-  else{if(!p.date){const d=voiceParseDate(text);if(d)p.date=d}if(!p.time){const t=voiceParseTime(text);if(t?.time)p.time=t.time;else if(t?.relative){const v=voiceTimeFromRelative(t.relative);p.date=v.date;p.time=v.time}else if(t?.ambiguous){p.ambiguousHour=t.hour;p.minute=t.minute;voiceReply('Do you mean '+t.hour+' AM or '+t.hour+' PM?');return}}}
+  else{
+   // Parse every clarification independently. A user may answer with both the date
+   // and time, even when one part was already captured in the original request.
+   const d=voiceParseDate(text),t=voiceParseTime(text);
+   if(d)p.date=d;
+   if(t?.time)p.time=t.time;
+   else if(t?.relative){const v=voiceTimeFromRelative(t.relative);p.date=v.date;p.time=v.time}
+   else if(t?.ambiguous){p.ambiguousHour=t.hour;p.minute=t.minute;voiceReply('Do you mean '+t.hour+' AM or '+t.hour+' PM?');return}
+  }
   if(p.date&&p.time){await voiceFinishCreate(p);return}voiceReply(!p.date?'What date should I use?':'What time should I use?');return;
  }
  if(/\b(remind me again|snooze)\b/.test(s)){
