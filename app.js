@@ -15,7 +15,69 @@ let view='today';
 let account=null,currentUser=null,cloudReady=false,cloudConnecting=false,lastCloudRefresh=0;
 const fmtDate=d=>new Date(d+'T12:00:00Z').toLocaleDateString(undefined,{timeZone:'Africa/Lagos',weekday:'short',month:'short',day:'numeric'});
 const localDate=()=>{const p=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Lagos',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).map(x=>[x.type,x.value]));return p.year+'-'+p.month+'-'+p.day};
-const save=()=>localStorage.setItem(STORE,JSON.stringify(reminders));
+function localNotificationId(key){
+ let hash=2166136261;
+ for(let i=0;i<key.length;i++){hash^=key.charCodeAt(i);hash=Math.imul(hash,16777619)}
+ return (hash>>>0)&0x7fffffff||1;
+}
+function localReminderOccurrences(reminder){
+ const rule=reminder.recurrence_rule||'none';
+ const limits={none:1,daily:30,weekdays:30,weekly:26,monthly:12,yearly:3};
+ const limit=limits[rule]||1, result=[];
+ const start=new Date(reminder.date+'T00:00:00Z');
+ if(Number.isNaN(start.getTime()))return result;
+ const startDay=start.getUTCDay(), startDate=start.getUTCDate(), startMonth=start.getUTCMonth();
+ for(let offset=0;offset<366&&result.length<limit;offset++){
+  const day=new Date(start.getTime()+offset*86400000);
+  const date=day.toISOString().slice(0,10);
+  if(rule==='none'&&offset>0)break;
+  if(rule==='weekly'&&day.getUTCDay()!==startDay)continue;
+  if(rule==='weekdays'&&(day.getUTCDay()===0||day.getUTCDay()===6))continue;
+  if(rule==='monthly'&&(day.getUTCDate()!==startDate))continue;
+  if(rule==='yearly'&&(day.getUTCDate()!==startDate||day.getUTCMonth()!==startMonth))continue;
+  const at=new Date(lagosDateTimeToIso(date,reminder.time));
+  if(at.getTime()<=Date.now())continue;
+  result.push({date,at});
+ }
+ return result;
+}
+let localNotificationTimer=null,localNotificationSyncRunning=false,localNotificationSyncAgain=false;
+function queueLocalNotificationSync(){
+ if(location.protocol!=='capacitor:'&&location.hostname!=='localhost'&&!window.Capacitor?.isNativePlatform?.())return;
+ clearTimeout(localNotificationTimer);
+ localNotificationTimer=setTimeout(syncLocalNotifications,500);
+}
+async function syncLocalNotifications(){
+ if(!window.remindNative?.scheduleLocalNotifications)return;
+ if(localNotificationSyncRunning){localNotificationSyncAgain=true;return}
+ localNotificationSyncRunning=true;
+ try{
+  const channelId='reminders_'+(window.remindNative.getSound?.()||'alarm');
+  const notifications=[];
+  for(const reminder of reminders){
+   if(reminder.status!=='pending')continue;
+   for(const occurrence of localReminderOccurrences(reminder)){
+    const id=localNotificationId(reminder.id+'|'+occurrence.date+'|'+reminder.time);
+    notifications.push({
+     id,
+     title:reminder.title||'Reminder',
+     body:reminder.description?String(reminder.description).slice(0,180):'It is time for your reminder.',
+     schedule:{at:occurrence.at,allowWhileIdle:true},
+     channelId,
+     smallIcon:'ic_stat_remind',
+     sound:null,
+     extra:{reminderId:reminder.id}
+    });
+   }
+  }
+  await window.remindNative.scheduleLocalNotifications(notifications);
+ }catch(error){console.warn('Offline reminder scheduling could not be refreshed.',error)}
+ finally{
+  localNotificationSyncRunning=false;
+  if(localNotificationSyncAgain){localNotificationSyncAgain=false;queueLocalNotificationSync()}
+ }
+}
+const save=()=>{localStorage.setItem(STORE,JSON.stringify(reminders));queueLocalNotificationSync()};
 let toastTimer;
 function toast(t){const el=$('#toast');el.textContent=t;el.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove('show'),2300)}
 function setCloudStatus(t){const el=$('#cloudStatus');if(el)el.textContent=t}
@@ -251,6 +313,7 @@ $('#linkDeviceBtn')?.addEventListener('click',async()=>{
  finally{button.disabled=false;button.textContent='Link device'}
 });
 window.addEventListener('remind-native-ready',()=>{
+  queueLocalNotificationSync();
  if(!isNativeApp())return;
  $('#nativeSoundRow')?.classList.remove('hidden');
  syncNativePushToken().catch(error=>console.warn('Native push token refresh is pending',error));
