@@ -318,7 +318,20 @@ function voiceRemember(reminder){if(!reminder)return;voiceLastReminderId=reminde
 function voicePanel(open){const panel=$('#voiceDialog');if(!panel)return;panel.classList.toggle('hidden',!open);if(open){if(matchMedia('(pointer:fine)').matches)$('#voiceInput')?.focus();if(!$('#voiceMessages').children.length)voiceAddMessage('assistant','Hi. I can create, find, reschedule, complete, cancel and repeat reminders. You can speak or type.')}else if(voiceListening&&voiceRecognition){try{voiceRecognition.stop()}catch(e){}}}
 function voiceAddMessage(role,message){const list=$('#voiceMessages'),item=document.createElement('div');item.className='voice-message '+role;item.textContent=message;list.append(item);list.scrollTop=list.scrollHeight}
 async function voiceSpeak(message){
- try{const clip=await voiceLibraryGet(message);if(clip){window.speechSynthesis?.cancel?.();const url=URL.createObjectURL(clip);const audio=new Audio(url);audio.onended=()=>URL.revokeObjectURL(url);audio.onerror=()=>URL.revokeObjectURL(url);await audio.play();return}}catch(e){console.warn('Recorded voice playback unavailable; using standard speech',e)}
+ try{
+  const clip=await voiceLibraryGet(message);
+  if(clip){
+   if(isNativeApp()&&window.remindNative?.playRecordedAudio){await window.remindNative.playRecordedAudio(clip);return}
+   window.speechSynthesis?.cancel?.();
+   const url=URL.createObjectURL(clip),audio=new Audio(url);
+   audio.onended=()=>URL.revokeObjectURL(url);audio.onerror=()=>URL.revokeObjectURL(url);
+   await audio.play();return;
+  }
+ }catch(e){console.warn('Recorded voice playback unavailable; using standard speech',e)}
+ if(isNativeApp()&&window.remindNative?.speak){
+  try{await window.remindNative.speak(message);return}
+  catch(e){console.warn('Native Android speech unavailable; trying browser speech',e)}
+ }
  if(!('speechSynthesis'in window)||!window.SpeechSynthesisUtterance)return;
  try{speechSynthesis.cancel();const utterance=new SpeechSynthesisUtterance(message);utterance.lang='en-NG';utterance.rate=1;utterance.pitch=1;speechSynthesis.speak(utterance)}catch(e){console.warn('Speech output unavailable',e)}
 }
@@ -364,8 +377,8 @@ $('#voiceLibraryList')?.addEventListener('click',async e=>{
  if(record){
   if(voiceRecorder?.state==='recording'){voiceRecorder.stop();toast('Saving your recording…');return}
   if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder){toast('Audio recording is not supported in this browser.');return}
-  try{voiceRecordStream=await navigator.mediaDevices.getUserMedia({audio:true});voiceRecordChunks=[];const mime=['audio/webm;codecs=opus','audio/webm','audio/mp4'].find(x=>MediaRecorder.isTypeSupported?.(x));voiceRecorder=new MediaRecorder(voiceRecordStream,mime?{mimeType:mime}:undefined);const id=record.dataset.voiceRecord;record.textContent='Stop recording';record.classList.add('recording');voiceRecorder.ondataavailable=event=>{if(event.data.size)voiceRecordChunks.push(event.data)};voiceRecorder.onstop=async()=>{voiceRecordStream?.getTracks().forEach(track=>track.stop());const blob=new Blob(voiceRecordChunks,{type:voiceRecorder.mimeType||'audio/webm'});try{if(blob.size){await voiceLibrarySave(id,blob);toast('Your voice recording has been saved.')}else toast('No audio was captured. Please try again.')}catch(error){toast('Could not save the recording on this device.')}voiceLibraryRender()};voiceRecorder.start();toast('Recording… speak the phrase, then tap Stop recording.')}catch(error){toast('Microphone access was not available. Please allow it in Chrome.')}
- }else if(play){try{const phrase=VOICE_PHRASES.find(p=>p.id===play.dataset.voicePlay),blob=await voiceLibraryGet(phrase.text);if(blob){const url=URL.createObjectURL(blob),audio=new Audio(url);audio.onended=()=>URL.revokeObjectURL(url);await audio.play()}}catch(error){toast('Could not play this recording.')}}
+  try{voiceRecordStream=await navigator.mediaDevices.getUserMedia({audio:true});voiceRecordChunks=[];const mime=['audio/webm;codecs=opus','audio/webm','audio/mp4'].find(x=>MediaRecorder.isTypeSupported?.(x));voiceRecorder=new MediaRecorder(voiceRecordStream,mime?{mimeType:mime}:undefined);const id=record.dataset.voiceRecord;record.textContent='Stop recording';record.classList.add('recording');voiceRecorder.ondataavailable=event=>{if(event.data.size)voiceRecordChunks.push(event.data)};voiceRecorder.onstop=async()=>{voiceRecordStream?.getTracks().forEach(track=>track.stop());const blob=new Blob(voiceRecordChunks,{type:voiceRecorder.mimeType||'audio/webm'});try{if(blob.size){await voiceLibrarySave(id,blob);toast('Your voice recording has been saved.')}else toast('No audio was captured. Please try again.')}catch(error){toast('Could not save the recording on this device.')}voiceLibraryRender()};voiceRecorder.start();toast('Recording… speak the phrase, then tap Stop recording.')}catch(error){toast('Microphone access was not available. Please allow microphone access for Remind in Android settings.')}
+ }else if(play){try{const phrase=VOICE_PHRASES.find(p=>p.id===play.dataset.voicePlay),blob=await voiceLibraryGet(phrase.text);if(blob){if(isNativeApp()&&window.remindNative?.playRecordedAudio)await window.remindNative.playRecordedAudio(blob);else{const url=URL.createObjectURL(blob),audio=new Audio(url);audio.onended=()=>URL.revokeObjectURL(url);await audio.play()}}}catch(error){toast('Could not play this recording.')}}
  else if(remove){try{await voiceLibraryDelete(remove.dataset.voiceDelete);voiceLibraryRender();toast('Recording removed. Remind will use its standard voice for that phrase.')}catch(error){toast('Could not remove this recording.')}}
 });
 
