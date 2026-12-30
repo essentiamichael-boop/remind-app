@@ -194,6 +194,26 @@ async function startSpeechRecognition(language = 'en-NG') {
   return '';
 }
 
+async function speak(message) {
+  const bridge = window.RemindAndroidSpeech;
+  if (!bridge || typeof bridge.speak !== 'function') throw new Error('Native Android speech is unavailable.');
+  bridge.speak(String(message || ''));
+  return true;
+}
+
+async function playRecordedAudio(blob) {
+  const bridge = window.RemindAndroidSpeech;
+  if (!bridge || typeof bridge.playAudio !== 'function') throw new Error('Native Android audio playback is unavailable.');
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + chunkSize));
+  }
+  bridge.playAudio(btoa(binary));
+  return true;
+}
+
 async function stopSpeechRecognition() {
   try { await SpeechRecognition.stop(); } catch (error) {}
 }
