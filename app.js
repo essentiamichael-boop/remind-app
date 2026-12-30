@@ -286,6 +286,17 @@ function setSidebarOpen(open){
  sidebar.classList.toggle('open',open);
  sidebarOverlay.classList.toggle('show',open);
 }
+window.addEventListener('remind-native-back',()=>{
+ const modal=$('#modal');
+ if(modal&&!modal.classList.contains('hidden')){closeModal();return}
+ if($('#sidebar')?.classList.contains('open')){setSidebarOpen(false);return}
+ if(view!=='today'){
+  view='today';
+  render();
+  return;
+ }
+ window.remindNative?.minimizeApp?.();
+});
 $('#menuBtn').onclick=()=>setSidebarOpen(!$('#sidebar').classList.contains('open'));
 sidebarOverlay.addEventListener('click',()=>setSidebarOpen(false));
 window.addEventListener('resize',()=>{if(window.innerWidth>650)setSidebarOpen(false)});
