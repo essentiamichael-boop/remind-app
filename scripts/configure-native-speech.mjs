@@ -110,14 +110,20 @@ public final class RemindSpeechBridge {
 `;
 fs.writeFileSync(bridgePath, bridgeSource);
 
+if (!source.includes('REMIND_NATIVE_SPEECH_FIELD')) {
+  const classDeclaration = /(public class MainActivity[^\\{]*\\{)/;
+  if (!classDeclaration.test(source)) throw new Error('Could not locate the MainActivity class declaration.');
+  source = source.replace(classDeclaration, match => match + '\\n    // REMIND_NATIVE_SPEECH_FIELD\\n    private RemindSpeechBridge remindSpeechBridge;\\n');
+}
 if (!source.includes('REMIND_NATIVE_SPEECH_BRIDGE')) {
   const setup = `
         // REMIND_NATIVE_SPEECH_BRIDGE
+        remindSpeechBridge = new RemindSpeechBridge(this);
         getBridge().getWebView().addJavascriptInterface(
-            new RemindSpeechBridge(this), "RemindAndroidSpeech"
+            remindSpeechBridge, "RemindAndroidSpeech"
         );
 `;
-  const superOnCreate = /super\\.onCreate\\(savedInstanceState\\);/;
+  const superOnCreate = /super\\.onCreate\\(savedInstanceState\\);/;/;
   if (!superOnCreate.test(source)) throw new Error('Could not locate MainActivity.onCreate.');
   source = source.replace(superOnCreate, match => match + '\\n' + setup);
 }
@@ -129,6 +135,7 @@ if (!source.includes('REMIND_NATIVE_SPEECH_SHUTDOWN')) {
         if (getBridge() != null && getBridge().getWebView() != null) {
             getBridge().getWebView().removeJavascriptInterface("RemindAndroidSpeech");
         }
+        if (remindSpeechBridge != null) remindSpeechBridge.shutdown();
         super.onDestroy();
     }
 `;
