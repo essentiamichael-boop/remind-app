@@ -1,12 +1,6 @@
 // Presentation only. No reminder data or backend logic lives here.
 (()=>{
  const $=s=>document.querySelector(s);
- // Opening screen: CSS fades it out; a tap skips it.
- const splash=$('#splash');
- if(splash){
-  splash.addEventListener('click',()=>splash.remove());
-  setTimeout(()=>splash.remove(),3100);
- }
  // Page entrance, only when the view changes.
  const crumb=$('#crumb');
  let shown='',timer;
