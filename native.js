@@ -7,7 +7,8 @@ const SOUND_OPTIONS = {
   default: { channelId: 'reminders_default', name: 'Standard tone', sound: 'remind_default.wav' },
   chime: { channelId: 'reminders_chime', name: 'Soft chime', sound: 'remind_chime.wav' },
   bell: { channelId: 'reminders_bell', name: 'Classic bell', sound: 'remind_bell.wav' },
-  digital: { channelId: 'reminders_digital', name: 'Digital tone', sound: 'remind_digital.wav' }
+  digital: { channelId: 'reminders_digital', name: 'Digital tone', sound: 'remind_digital.wav' },
+  alarm: { channelId: 'reminders_alarm', name: 'Phone alarm tone' }
 };
 
 let token = localStorage.getItem('remind-native-fcm-token') || '';
@@ -17,8 +18,16 @@ let listenersReady = false;
 let tokenWaiter = null;
 
 function selectedSound() {
-  const key = localStorage.getItem('remind-native-sound') || 'default';
-  return SOUND_OPTIONS[key] ? key : 'default';
+  let key = localStorage.getItem('remind-native-sound');
+  if (!key) {
+    key = 'alarm';
+    localStorage.setItem('remind-native-sound', key);
+  } else if (key === 'default' && localStorage.getItem('remind-alarm-tone-migrated') !== '1') {
+    key = 'alarm';
+    localStorage.setItem('remind-native-sound', key);
+    localStorage.setItem('remind-alarm-tone-migrated', '1');
+  }
+  return SOUND_OPTIONS[key] ? key : 'alarm';
 }
 
 async function createChannels() {

@@ -2,6 +2,9 @@ name: Build Remind Android APK
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - android-alarm-channel
 permissions:
   contents: read
 
@@ -41,13 +44,16 @@ jobs:
         run: node --check native-loader.js
 
       - name: Validate build scripts
-        run: node --check scripts/generate-sounds.mjs && node --check scripts/configure-android-signing.mjs && node --check scripts/configure-notification-icon.mjs
+        run: node --check scripts/generate-sounds.mjs && node --check scripts/configure-android-signing.mjs && node --check scripts/configure-notification-icon.mjs && node --check scripts/configure-alarm-channel.mjs
 
       - name: Build web app
         run: npm run build
 
       - name: Generate native Android project
         run: npx cap add android
+
+      - name: Configure the Android alarm-tone notification channel
+        run: node scripts/configure-alarm-channel.mjs
 
       - name: Sync web app into Android project
         run: npx cap sync android
