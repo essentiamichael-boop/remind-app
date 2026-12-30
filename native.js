@@ -1,5 +1,6 @@
 import { Capacitor } from '@capacitor/core';
 import { PushNotifications } from '@capacitor/push-notifications';
+import { SpeechRecognition } from '@capacitor-community/speech-recognition';
 
 window.Capacitor = Capacitor;
 
@@ -144,9 +145,56 @@ async function setSound(key) {
   return SOUND_OPTIONS[key].name;
 }
 
+async function startSpeechRecognition(language = 'en-NG') {
+  const availability = await SpeechRecognition.available();
+  if (!availability?.available) {
+    throw new Error('Speech recognition is not available on this Android device.');
+  }
+
+  let permission = await SpeechRecognition.checkPermissions();
+  if (permission?.speechRecognition !== 'granted') {
+    permission = await SpeechRecognition.requestPermissions();
+  }
+  if (permission?.speechRecognition !== 'granted') {
+    throw new Error('Microphone permission was not granted. Allow microphone access for Remind in Android settings.');
+  }
+
+  try {
+    const result = await SpeechRecognition.start({
+      language,
+      maxResults: 1,
+      partialResults: false,
+      popup: false
+    });
+    const transcript = result?.matches?.[0]?.trim();
+    if (transcript) return transcript;
+  } catch (error) {
+    if (language !== 'en-NG') throw error;
+    console.warn('Nigerian English recognition unavailable; trying standard English.', error);
+  }
+
+  if (language === 'en-NG') {
+    const fallback = await SpeechRecognition.start({
+      language: 'en-US',
+      maxResults: 1,
+      partialResults: false,
+      popup: false
+    });
+    const transcript = fallback?.matches?.[0]?.trim();
+    if (transcript) return transcript;
+  }
+  return '';
+}
+
+async function stopSpeechRecognition() {
+  try { await SpeechRecognition.stop(); } catch (error) {}
+}
+
 window.remindNative = {
   initialize,
   register,
+  startSpeechRecognition,
+  stopSpeechRecognition,
   setSound,
   getSound: selectedSound,
   getToken: () => token,
