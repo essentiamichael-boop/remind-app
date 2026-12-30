@@ -10,7 +10,7 @@ const permissions=[
 ];
 for(const permission of permissions){
   if(manifest.includes('android:name="'+permission+'"'))continue;
-  const declaration='    <uses-permission android:name="'+permission+'"/>\\n';
+  const declaration='    <uses-permission android:name="'+permission+'"/>\n';
   const marker='<application';
   const index=manifest.indexOf(marker);
   if(index<0)throw new Error('Could not locate the application element in AndroidManifest.xml.');
