@@ -1,4 +1,5 @@
 import { Capacitor } from '@capacitor/core';
+import { App } from '@capacitor/app';
 import { PushNotifications } from '@capacitor/push-notifications';
 import { SpeechRecognition } from '@capacitor-community/speech-recognition';
 
@@ -16,6 +17,7 @@ let token = localStorage.getItem('remind-native-fcm-token') || '';
 let onToken = null;
 let ready = false;
 let listenersReady = false;
+let backButtonListenerReady = false;
 let tokenWaiter = null;
 
 function selectedSound() {
@@ -59,6 +61,12 @@ async function register() {
 }
 
 async function initialize(options = {}) {
+  if (!backButtonListenerReady) {
+    await App.addListener('backButton', () => {
+      window.dispatchEvent(new Event('remind-native-back'));
+    });
+    backButtonListenerReady = true;
+  }
   onToken = typeof options.onToken === 'function' ? options.onToken : null;
   if (ready) {
     if (token && onToken) await onToken(token, SOUND_OPTIONS[selectedSound()].channelId);
@@ -195,6 +203,7 @@ window.remindNative = {
   register,
   startSpeechRecognition,
   stopSpeechRecognition,
+  minimizeApp: () => App.minimizeApp(),
   setSound,
   getSound: selectedSound,
   getToken: () => token,
