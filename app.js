@@ -323,7 +323,23 @@ const VOICE_PHRASES=[
 ];
 let voiceDbPromise=null,voiceRecorder=null,voiceRecordStream=null,voiceRecordChunks=[];
 function voiceDb(){if(voiceDbPromise)return voiceDbPromise;voiceDbPromise=new Promise((resolve,reject)=>{const req=indexedDB.open('remind-personal-voice-v1',1);req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains('clips'))req.result.createObjectStore('clips',{keyPath:'id'})};req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error)});return voiceDbPromise}
-async function voiceLibraryGet(message){const phrase=VOICE_PHRASES.find(p=>p.text===message);if(!phrase)return null;const db=await voiceDb();return new Promise((resolve,reject)=>{const tx=db.transaction('clips','readonly'),req=tx.objectStore('clips').get(phrase.id);req.onsuccess=()=>resolve(req.result?.blob||null);req.onerror=()=>reject(req.error)})}
+async function voiceLibraryGet(message){
+ const normalized=String(message||'').toLowerCase().replace(/\s+/g,' ').trim();
+ let phrase=VOICE_PHRASES.find(p=>p.text.toLowerCase()===normalized);
+ if(!phrase){
+  const id=(/\b(date|day)\b/.test(normalized)&&/\b(what|which|use|choose|should)\b/.test(normalized)?'date':null)||
+   (/\btime\b/.test(normalized)&&/\b(what|which|use|choose|should|remind)\b/.test(normalized)?'time':null)||
+   (/\b(cancel|keep)\b/.test(normalized)&&/\b(yes|no|confirm|want)\b/.test(normalized)?'confirm':null)||
+   (/\bkept that reminder\b/.test(normalized)?'cancelled':null)||
+   (/\bsaved on this device\b/.test(normalized)?'saved':null)||
+   (/\bcloud saving failed\b/.test(normalized)?'cloud-failed':null)||
+   (/\bhelp with reminders\b/.test(normalized)?'ready':null);
+  phrase=VOICE_PHRASES.find(p=>p.id===id);
+ }
+ if(!phrase)return null;
+ const db=await voiceDb();
+ return new Promise((resolve,reject)=>{const tx=db.transaction('clips','readonly'),req=tx.objectStore('clips').get(phrase.id);req.onsuccess=()=>resolve(req.result?.blob||null);req.onerror=()=>reject(req.error)});
+}
 async function voiceLibrarySave(id,blob){const db=await voiceDb();return new Promise((resolve,reject)=>{const tx=db.transaction('clips','readwrite');tx.objectStore('clips').put({id,blob});tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error)})}
 async function voiceLibraryDelete(id){const db=await voiceDb();return new Promise((resolve,reject)=>{const tx=db.transaction('clips','readwrite');tx.objectStore('clips').delete(id);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error)})}
 async function voiceLibraryHas(id){const db=await voiceDb();return new Promise((resolve,reject)=>{const req=db.transaction('clips','readonly').objectStore('clips').get(id);req.onsuccess=()=>resolve(!!req.result);req.onerror=()=>reject(req.error)})}
