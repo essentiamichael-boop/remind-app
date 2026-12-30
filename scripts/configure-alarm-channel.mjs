@@ -26,7 +26,7 @@ if (source.includes('REMIND_ALARM_CHANNEL')) {
   process.exit(0);
 }
 
-const channelSetup = \`
+const channelSetup = `
         // REMIND_ALARM_CHANNEL
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
             final String channelId = "reminders_alarm";
@@ -53,19 +53,19 @@ const channelSetup = \`
                 manager.createNotificationChannel(channel);
             }
         }
-\`;
+`;
 
 const superOnCreate = /super\.onCreate\(savedInstanceState\);/;
 if (superOnCreate.test(source)) {
   source = source.replace(superOnCreate, match => match + '\n' + channelSetup);
 } else {
-  const method = \`
+  const method = `
     @Override
     public void onCreate(android.os.Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-\${channelSetup}
+${channelSetup}
     }
-\`;
+`;
   const closingBrace = source.lastIndexOf('}');
   if (closingBrace < 0) throw new Error('Could not locate the MainActivity class closing brace.');
   source = source.slice(0, closingBrace) + method + '\n' + source.slice(closingBrace);
