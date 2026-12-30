@@ -45,7 +45,7 @@ jobs:
         run: node --check native-loader.js && node --check native.js
 
       - name: Validate build scripts
-        run: node --check scripts/configure-native-speech.mjs && node --check scripts/generate-sounds.mjs && node --check scripts/configure-android-signing.mjs && node --check scripts/configure-notification-icon.mjs && node --check scripts/configure-alarm-channel.mjs && node --check scripts/configure-app-icon.mjs
+        run: node --check scripts/configure-native-speech.mjs && node --check scripts/generate-sounds.mjs && node --check scripts/configure-android-signing.mjs && node --check scripts/configure-notification-icon.mjs && node --check scripts/configure-alarm-channel.mjs && node --check scripts/configure-local-notifications.mjs && node --check scripts/configure-app-icon.mjs
 
       - name: Build web app
         run: npm run build
@@ -58,6 +58,9 @@ jobs:
 
       - name: Sync web app into Android project
         run: npx cap sync android
+
+      - name: Configure Android permissions for offline local reminders
+        run: node scripts/configure-local-notifications.mjs
 
       - name: Add Firebase Android configuration when available
         run: |
