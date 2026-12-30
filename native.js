@@ -17,17 +17,16 @@ let token = localStorage.getItem('remind-native-fcm-token') || '';
 let onToken = null;
 let ready = false;
 let listenersReady = false;
-let backButtonListenerReady = false;
 let tokenWaiter = null;
 
 function selectedSound() {
   let key = localStorage.getItem('remind-native-sound');
-  if (!key) {
-    key = 'alarm';
-    localStorage.setItem('remind-native-sound', key);
-  } else if (key === 'default' && localStorage.getItem('remind-alarm-tone-migrated') !== '1') {
-    key = 'alarm';
-    localStorage.setItem('remind-native-sound', key);
+  // One-time move to the phone alarm tone; later choices are always kept.
+  if (localStorage.getItem('remind-alarm-tone-migrated') !== '1') {
+    if (!key || key === 'default') {
+      key = 'alarm';
+      localStorage.setItem('remind-native-sound', key);
+    }
     localStorage.setItem('remind-alarm-tone-migrated', '1');
   }
   return SOUND_OPTIONS[key] ? key : 'alarm';
@@ -61,12 +60,6 @@ async function register() {
 }
 
 async function initialize(options = {}) {
-  if (!backButtonListenerReady) {
-    await App.addListener('backButton', () => {
-      window.dispatchEvent(new Event('remind-native-back'));
-    });
-    backButtonListenerReady = true;
-  }
   onToken = typeof options.onToken === 'function' ? options.onToken : null;
   if (ready) {
     if (token && onToken) await onToken(token, SOUND_OPTIONS[selectedSound()].channelId);
@@ -110,10 +103,6 @@ async function initialize(options = {}) {
       window.dispatchEvent(new CustomEvent('remind-native-notification', { detail: notification }));
     });
 
-    await PushNotifications.addListener('pushNotificationActionPerformed', action => {
-      const url = action.notification?.data?.url;
-      if (url) window.location.href = url;
-    });
     listenersReady = true;
   }
 
@@ -145,6 +134,7 @@ async function initialize(options = {}) {
 async function setSound(key) {
   if (!SOUND_OPTIONS[key]) throw new Error('Unknown notification sound.');
   localStorage.setItem('remind-native-sound', key);
+  localStorage.setItem('remind-alarm-tone-migrated', '1');
   await createChannels();
   if (token && onToken) {
     try { await onToken(token, SOUND_OPTIONS[key].channelId); }
@@ -177,6 +167,7 @@ async function startSpeechRecognition(language = 'en-NG') {
     const transcript = result?.matches?.[0]?.trim();
     if (transcript) return transcript;
   } catch (error) {
+    if (/no match|no speech/i.test(error?.message || '')) return '';
     if (language !== 'en-NG') throw error;
     console.warn('Nigerian English recognition unavailable; trying standard English.', error);
   }
@@ -204,6 +195,10 @@ async function speak(message) {
 async function stopSpeechRecognition() {
   try { await SpeechRecognition.stop(); } catch (error) {}
 }
+
+App.addListener('backButton', () => {
+  window.dispatchEvent(new Event('remind-native-back'));
+});
 
 window.remindNative = {
   initialize,

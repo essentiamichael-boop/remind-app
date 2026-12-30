@@ -1,4 +1,4 @@
-const CACHE='remind-shell-v46';
+const CACHE='remind-shell-v48';
 const BASE=new URL('./',self.registration.scope);
 const ASSETS=['','index.html','styles.css','theme.css','voice-first.css','ui.js','app.js','manifest.json','icon.svg','native-loader.js','native.js'].map(path=>new URL(path,BASE).toString());
 self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(ASSETS.map(url=>new Request(url,{cache:'reload'})))).then(()=>self.skipWaiting())));

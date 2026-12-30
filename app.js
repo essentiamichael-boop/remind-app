@@ -6,6 +6,7 @@ const APPWRITE_PROJECT='6b32d0b600369c7329a9';
 const NOTIFIER_API='https://remind-notifier.essentiamichael.workers.dev';
 let reminders=[];
 try{const stored=JSON.parse(localStorage.getItem(STORE)||'[]');reminders=Array.isArray(stored)?stored:[]}catch(error){console.warn('Local reminder data could not be read',error)}
+reminders.forEach(r=>{if(typeof r.title!=='string'){r.title='Untitled reminder';r._dirty=true}});
 let deletedIds=[];
 try{const removed=JSON.parse(localStorage.getItem(DELETED_STORE)||'[]');deletedIds=Array.isArray(removed)?removed.filter(x=>typeof x==='string'):[]}catch(error){console.warn('Local deletion queue could not be read',error)}
 const saveDeleted=()=>localStorage.setItem(DELETED_STORE,JSON.stringify(deletedIds));
@@ -15,7 +16,8 @@ let account=null,currentUser=null,cloudReady=false,cloudConnecting=false,lastClo
 const fmtDate=d=>new Date(d+'T12:00:00Z').toLocaleDateString(undefined,{timeZone:'Africa/Lagos',weekday:'short',month:'short',day:'numeric'});
 const localDate=()=>{const p=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Lagos',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).map(x=>[x.type,x.value]));return p.year+'-'+p.month+'-'+p.day};
 const save=()=>localStorage.setItem(STORE,JSON.stringify(reminders));
-function toast(t){const el=$('#toast');el.textContent=t;el.classList.add('show');setTimeout(()=>el.classList.remove('show'),2300)}
+let toastTimer;
+function toast(t){const el=$('#toast');el.textContent=t;el.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove('show'),2300)}
 function setCloudStatus(t){const el=$('#cloudStatus');if(el)el.textContent=t}
 function counts(){const today=localDate();$('#todayCount').textContent=reminders.filter(r=>r.status==='pending'&&r.date===today).length;$('#upcomingCount').textContent=reminders.filter(r=>r.status==='pending'&&r.date>today).length;$('#completedCount').textContent=reminders.filter(r=>r.status==='completed').length}
 function render(){
@@ -23,7 +25,7 @@ function render(){
  const pending=reminders.filter(r=>r.status==='pending').sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));
  let list=view==='today'?pending:view==='upcoming'?pending.filter(r=>r.date>today):view==='completed'?reminders.filter(r=>r.status==='completed').sort((a,b)=>(b.date+b.time).localeCompare(a.date+a.time)):[];
  $('#reminderList').innerHTML=list.length?list.map((r,i)=>{
-  const overdue=r.status==='pending'&&r.date<today,previous=list[i-1],showDate=!previous||previous.date!==r.date;
+  const overdue=r.status==='pending'&&new Date(lagosDateTimeToIso(r.date,r.time)).getTime()<Date.now(),previous=list[i-1],showDate=!previous||previous.date!==r.date;
   const dayLabel=r.date===today?'Today':r.date===voiceAddDays(today,1)?'Tomorrow':fmtDate(r.date);
   const group=showDate?'<div class="reminder-date-group">'+dayLabel+'</div>':'';
   return group+'<article class="reminder-card '+(overdue?'overdue':'')+'"><button class="check '+(r.status==='completed'?'done':'')+'" data-complete="'+r.id+'" aria-label="Complete reminder">'+(r.status==='completed'?'✓':'')+'</button><div class="reminder-main"><strong>'+escapeHtml(r.title)+'</strong>'+(r.description?'<p>'+escapeHtml(r.description)+'</p>':'')+'</div><span class="reminder-time">'+(overdue?'Overdue · ':'')+fmtDate(r.date)+' · '+r.time+(r.recurrence_rule&&r.recurrence_rule!=='none'?' · Repeats '+r.recurrence_rule:'')+'</span><button class="edit-btn" data-edit="'+r.id+'" aria-label="Edit reminder">✎</button><button class="delete-btn" data-delete="'+r.id+'" aria-label="Delete reminder">×</button></article>';
@@ -53,7 +55,7 @@ function importChatGPTReminderFromUrl(){
  toast('Reminder added from ChatGPT. Syncing to your account…');
 }
 function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
-function openModal(reminder=null){editingId=reminder?reminder.id:null;const modal=$('#modal');const f=$('#reminderForm');modal.querySelector('.modal-head h2').textContent=editingId?'Edit reminder':'New reminder';f.querySelector('button[type="submit"]').textContent=editingId?'Save changes':'Save reminder';modal.classList.remove('hidden');f.elements.namedItem('title').value=reminder?.title||'';f.elements.namedItem('description').value=reminder?.description||'';f.elements.namedItem('date').value=reminder?.date||localDate();f.elements.namedItem('time').value=reminder?.time||'09:00';f.elements.namedItem('repeat').value=reminder?.recurrence_rule||'none';f.elements.namedItem('title').focus()}
+function openModal(reminder=null){editingId=reminder?reminder.id:null;const modal=$('#modal');const f=$('#reminderForm');modal.querySelector('.modal-head h2').textContent=editingId?'Edit reminder':'New reminder';f.querySelector('button[type="submit"]').textContent=editingId?'Save changes':'Save reminder';modal.classList.remove('hidden');f.elements.namedItem('title').value=reminder?.title||'';f.elements.namedItem('description').value=reminder?.description||'';f.elements.namedItem('date').value=reminder?.date||localDate();const soon=lagosParts(new Date(Math.ceil((Date.now()+60000)/3600000)*3600000).toISOString());if(!reminder)f.elements.namedItem('date').value=soon.date;f.elements.namedItem('time').value=reminder?.time||soon.time;f.elements.namedItem('repeat').value=reminder?.recurrence_rule||'none';f.elements.namedItem('title').focus()}
 function closeModal(){$('#modal').classList.add('hidden')}
 async function notifierRequest(path,options={}){
  const token=await Promise.race([account.createJWT({duration:3600}),new Promise((_,reject)=>setTimeout(()=>reject(new Error('Cloud session timed out. Check your connection and try again.')),12000))]);
@@ -168,12 +170,15 @@ async function connectCloud(){
   toast('Cloud sync could not connect');
  }finally{cloudConnecting=false}
 }
-$('#addBtn').onclick=openModal;$('#closeModal').onclick=closeModal;$('#cancelModal').onclick=closeModal;$('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal()});
+$('#addBtn').onclick=()=>openModal();$('#closeModal').onclick=closeModal;$('#cancelModal').onclick=closeModal;$('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal()});
 $('#reminderForm').addEventListener('submit',async e=>{
  e.preventDefault();
  const f=e.currentTarget;
  const existing=editingId?reminders.find(x=>x.id===editingId):null;
  const r={id:editingId||crypto.randomUUID(),title:sentenceCase(f.elements.namedItem('title').value),description:f.elements.namedItem('description').value.trim(),date:f.elements.namedItem('date').value,time:f.elements.namedItem('time').value,status:existing?.status||'pending',source:existing?.source||'manual',recurrence_rule:f.elements.namedItem('repeat').value||'none',timezone:'Africa/Lagos',_dirty:!cloudReady||!!existing?._dirty};
+ const timeChanged=!existing||existing.date!==r.date||existing.time!==r.time;
+ if(!r.title){toast('Enter what you need to remember.');return}
+ if(r.status==='pending'&&timeChanged&&new Date(lagosDateTimeToIso(r.date,r.time)).getTime()<=Date.now()){toast('That time has already passed. Choose a later time.');return}
  if(existing)Object.assign(existing,r);else reminders.push(r);
  save();closeModal();f.reset();editingId=null;
  view=r.status==='completed'?'completed':'today';render();
@@ -199,6 +204,8 @@ document.addEventListener('click',async e=>{
  const del=e.target.closest('[data-delete]');
  if(del){
   const id=del.dataset.delete;
+  const target=reminders.find(x=>x.id===id);
+  if(!target||!window.confirm('Delete “'+target.title+'”?'))return;
   if(!deletedIds.includes(id)){deletedIds.push(id);saveDeleted()}
   reminders=reminders.filter(x=>x.id!==id);save();render();
   toast(cloudReady?'Deleting from your other devices…':'Reminder deleted');
@@ -249,6 +256,7 @@ window.addEventListener('remind-native-ready',()=>{
  syncNativePushToken().catch(error=>console.warn('Native push token refresh is pending',error));
  $('#linkCodeRow')?.classList.add('hidden');
  $('#linkDeviceRow')?.classList.remove('hidden');
+ if(window.remindNative?.getToken?.())$('#notifyBtn').textContent='Notifications enabled';
  const picker=$('#nativeSoundSelect');
  if(picker)picker.value=window.remindNative?.getSound?.()||'default';
 });
@@ -287,6 +295,7 @@ function setSidebarOpen(open){
  sidebarOverlay.classList.toggle('show',open);
 }
 window.addEventListener('remind-native-back',()=>{
+ if(!$('#voiceDialog').classList.contains('hidden')){voicePanel(false);return}
  const modal=$('#modal');
  if(modal&&!modal.classList.contains('hidden')){closeModal();return}
  if($('#sidebar')?.classList.contains('open')){setSidebarOpen(false);return}
@@ -315,7 +324,7 @@ setInterval(()=>{if(document.visibilityState==='visible'&&cloudReady&&Date.now()
 /* Remind voice and command assistant — deterministic, no AI service. */
 let voiceRecognition=null,voiceListening=false,voicePending=null,voiceFallbackPending=false,voiceLastReminderId=localStorage.getItem('remind-last-voice-id-v1')||null;
 function voiceRemember(reminder){if(!reminder)return;voiceLastReminderId=reminder.id;localStorage.setItem('remind-last-voice-id-v1',reminder.id)}
-function voicePanel(open){const panel=$('#voiceDialog');if(!panel)return;panel.classList.toggle('hidden',!open);if(open){if(matchMedia('(pointer:fine)').matches)$('#voiceInput')?.focus();if(!$('#voiceMessages').children.length)voiceAddMessage('assistant','Hi. I can create, find, reschedule, complete, cancel and repeat reminders. You can speak or type.')}else if(voiceListening&&voiceRecognition){try{voiceRecognition.stop()}catch(e){}}}
+function voicePanel(open){const panel=$('#voiceDialog');if(!panel)return;panel.classList.toggle('hidden',!open);if(open){if(matchMedia('(pointer:fine)').matches)$('#voiceInput')?.focus();if(!$('#voiceMessages').children.length)voiceAddMessage('assistant','Hi. I can create, find, reschedule, complete, cancel and repeat reminders. You can speak or type.')}else if(voiceListening){if(isNativeApp())window.remindNative?.stopSpeechRecognition?.();else if(voiceRecognition){try{voiceRecognition.stop()}catch(e){}}}}
 function voiceAddMessage(role,message){const list=$('#voiceMessages'),item=document.createElement('div');item.className='voice-message '+role;item.textContent=message;list.append(item);list.scrollTop=list.scrollHeight}
 async function voiceSpeak(message){
   if(isNativeApp()&&window.remindNative?.speak){
@@ -377,7 +386,7 @@ function voiceFindReminder(query){
  const matches=reminders.filter(r=>r.status==='pending').map(r=>({r,score:words.reduce((n,w)=>n+(r.title.toLowerCase().includes(w)?1:0),0)})).filter(x=>x.score>0).sort((a,b)=>b.score-a.score);
  if(!matches.length||matches.length>1&&matches[0].score===matches[1].score)return null;return matches[0].r;
 }
-async function sentenceCase(value){const s=String(value||'').trim();return s?s.charAt(0).toLocaleUpperCase()+s.slice(1):''}
+function sentenceCase(value){const s=String(value||'').trim();return s?s.charAt(0).toLocaleUpperCase()+s.slice(1):''}
 async function voicePersist(reminder){
  voiceRemember(reminder);
  reminders.push(reminder);
@@ -411,7 +420,7 @@ function voiceBeginCreate(text){
 async function voiceFinishCreate(task){
  if(!task.date||!task.time){voicePending=task;voiceReply('I still need both a date and a time.');return}
  if(new Date(lagosDateTimeToIso(task.date,task.time)).getTime()<=Date.now()){voicePending=task;voiceReply('That date and time has already passed. Please give me a future date and time.');return}
- await voicePersist({id:crypto.randomUUID(),title:task.title,description:'',date:task.date,time:task.time,status:'pending',source:'manual',recurrence_rule:task.repeat||'none',timezone:'Africa/Lagos',_dirty:!cloudReady});voicePending=null;
+ await voicePersist({id:crypto.randomUUID(),title:sentenceCase(task.title),description:'',date:task.date,time:task.time,status:'pending',source:'manual',recurrence_rule:task.repeat||'none',timezone:'Africa/Lagos',_dirty:!cloudReady});voicePending=null;
 }
 function voiceList(text){
  const date=voiceParseDate(text),s=text.toLowerCase();let list=reminders.filter(r=>r.status==='pending');
@@ -434,7 +443,7 @@ async function voiceProcess(rawText){
   p.reminder._dirty=true;save();render();if(cloudReady){try{await cloudUpdate(p.reminder);delete p.reminder._dirty;save()}catch(e){toast('Change saved here; cloud sync will retry')}}voicePending=null;voiceReply('Updated “'+p.reminder.title+'” to '+fmtDate(p.reminder.date)+' at '+voiceFormatTime(p.reminder.time)+'.');return;
  }
  if(voicePending?.kind==='snooze'){const p=voicePending,t=voiceParseTime(text);if(!t?.relative){voiceReply('Please say a duration, such as in 30 minutes or in 2 hours.');return}const v=voiceTimeFromRelative(t.relative);voicePending=null;await voicePersist({id:crypto.randomUUID(),title:p.reminder.title,description:'Follow-up reminder',date:v.date,time:v.time,status:'pending',source:'manual',recurrence_rule:'none',timezone:'Africa/Lagos',_dirty:!cloudReady});return}
- if(voicePending?.kind==='title'){const p=voicePending;p.title=text.replace(/^(it is|it’s|its|to)\s+/i,'').trim();p.kind='create';voicePending=p;if(!p.date){voiceReply('When should I remind you?');return}}
+ if(voicePending?.kind==='title'){const p=voicePending;p.title=text.replace(/^(it is|it’s|its|to)\s+/i,'').trim();p.kind='create';const known=p.timeInfo;if(known?.time)p.time=known.time;else if(known?.relative){const v=voiceTimeFromRelative(known.relative);p.date=v.date;p.time=v.time}voicePending=p;if(p.date&&p.time){await voiceFinishCreate(p);return}if(known?.ambiguous){p.ambiguousHour=known.hour;p.minute=known.minute;voiceReply('Do you mean '+known.hour+' AM or '+known.hour+' PM?');return}if(!p.date){voiceReply('When should I remind you?');return}voiceReply('What time should I remind you?');return}
  if(voicePending?.kind==='create'){
   const p=voicePending;if(p.ambiguousHour){if(/\b(pm|evening|night|afternoon)\b/i.test(text))p.time=String(p.ambiguousHour%12+12).padStart(2,'0')+':'+String(p.minute||0).padStart(2,'0');else if(/\b(am|morning)\b/i.test(text))p.time=String(p.ambiguousHour%12).padStart(2,'0')+':'+String(p.minute||0).padStart(2,'0');else{voiceReply('Please specify AM or PM.');return}delete p.ambiguousHour}
   else{
@@ -448,6 +457,7 @@ async function voiceProcess(rawText){
   }
   if(p.date&&p.time){await voiceFinishCreate(p);return}voiceReply(!p.date?'What date should I use?':'What time should I use?');return;
  }
+ if(/^(?:please\s+)?(?:remind me(?!\s+again)|(?:set|create|add) (?:a )?reminder)\b/.test(s)){voiceBeginCreate(text);return}
  if(/\b(remind me again|snooze)\b/.test(s)){
   let r=null;const explicit=text.match(/snooze\s+(?:my\s+)?(?:reminder\s+)?(.+?)\s+for\s+/i);
   if(explicit)r=voiceFindReminder(explicit[1]);
