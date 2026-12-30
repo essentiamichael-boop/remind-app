@@ -23,16 +23,16 @@ function render(){
  const pending=reminders.filter(r=>r.status==='pending').sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));
  let list=view==='today'?pending:view==='upcoming'?pending.filter(r=>r.date>today):view==='completed'?reminders.filter(r=>r.status==='completed').sort((a,b)=>(b.date+b.time).localeCompare(a.date+a.time)):[];
  $('#reminderList').innerHTML=list.length?list.map((r,i)=>{
-  const overdue=r.date<today,previous=list[i-1],showDate=!previous||previous.date!==r.date;
+  const overdue=r.status==='pending'&&r.date<today,previous=list[i-1],showDate=!previous||previous.date!==r.date;
   const dayLabel=r.date===today?'Today':r.date===voiceAddDays(today,1)?'Tomorrow':fmtDate(r.date);
   const group=showDate?'<div class="reminder-date-group">'+dayLabel+'</div>':'';
   return group+'<article class="reminder-card '+(overdue?'overdue':'')+'"><button class="check '+(r.status==='completed'?'done':'')+'" data-complete="'+r.id+'" aria-label="Complete reminder">'+(r.status==='completed'?'✓':'')+'</button><div class="reminder-main"><strong>'+escapeHtml(r.title)+'</strong>'+(r.description?'<p>'+escapeHtml(r.description)+'</p>':'')+'</div><span class="reminder-time">'+(overdue?'Overdue · ':'')+fmtDate(r.date)+' · '+r.time+(r.recurrence_rule&&r.recurrence_rule!=='none'?' · Repeats '+r.recurrence_rule:'')+'</span><button class="edit-btn" data-edit="'+r.id+'" aria-label="Edit reminder">✎</button><button class="delete-btn" data-delete="'+r.id+'" aria-label="Delete reminder">×</button></article>';
- }).join(''):'<div class="empty-state"><div class="empty-icon">✦</div><strong>'+(view==='today'?'Nothing on your schedule yet':view==='completed'?'Nothing completed just yet':'Nothing scheduled here')+'</strong><p>'+(view==='today'?'Tap the microphone and tell Remind what you need to remember.':'Your reminders will appear here when they are ready.')+'</p><button class="primary-btn" id="emptyAdd">＋ Create a reminder</button></div>';
+ }).join(''):'<div class="empty-state"><div class="empty-icon">✦</div><strong>'+(view==='today'?'Nothing on your schedule yet':view==='completed'?'Nothing completed just yet':'Nothing scheduled here')+'</strong><p>'+(view==='today'?'Tap the microphone and tell Remind what you need to remember.':'Your reminders will appear here when they are ready.')+'</p></div>';
  $('#settingsPanel').classList.toggle('hidden',view!=='settings');$('#reminderList').classList.toggle('hidden',view==='settings');
  $('#listTitle').textContent=view==='today'?'Your reminders':view==='upcoming'?'Upcoming reminders':'Completed reminders';
  $('#crumb').textContent=view[0].toUpperCase()+view.slice(1);
  $('#pageTitle').innerHTML=view==='today'?'Good day. <span>Let&#39;s stay on track.</span>':view==='settings'?'Make it yours. <span>Your preferences.</span>':view[0].toUpperCase()+view.slice(1)+'. <span>One step at a time.</span>';
- document.querySelectorAll('.nav-item[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===view));$('#emptyAdd')?.addEventListener('click',openModal);
+ document.querySelectorAll('.nav-item[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===view));
 }
 function importChatGPTReminderFromUrl(){
  const params=new URLSearchParams(window.location.search);
@@ -304,7 +304,7 @@ setInterval(()=>{if(document.visibilityState==='visible'&&cloudReady&&Date.now()
 /* Remind voice and command assistant — deterministic, no AI service. */
 let voiceRecognition=null,voiceListening=false,voicePending=null,voiceFallbackPending=false,voiceLastReminderId=localStorage.getItem('remind-last-voice-id-v1')||null;
 function voiceRemember(reminder){if(!reminder)return;voiceLastReminderId=reminder.id;localStorage.setItem('remind-last-voice-id-v1',reminder.id)}
-function voicePanel(open){const panel=$('#voiceDialog');if(!panel)return;panel.classList.toggle('hidden',!open);if(open){$('#voiceInput')?.focus();if(!$('#voiceMessages').children.length)voiceAddMessage('assistant','Hi. I can create, find, reschedule, complete, cancel and repeat reminders. You can speak or type.')}else if(voiceListening&&voiceRecognition){try{voiceRecognition.stop()}catch(e){}}}
+function voicePanel(open){const panel=$('#voiceDialog');if(!panel)return;panel.classList.toggle('hidden',!open);if(open){if(matchMedia('(pointer:fine)').matches)$('#voiceInput')?.focus();if(!$('#voiceMessages').children.length)voiceAddMessage('assistant','Hi. I can create, find, reschedule, complete, cancel and repeat reminders. You can speak or type.')}else if(voiceListening&&voiceRecognition){try{voiceRecognition.stop()}catch(e){}}}
 function voiceAddMessage(role,message){const list=$('#voiceMessages'),item=document.createElement('div');item.className='voice-message '+role;item.textContent=message;list.append(item);list.scrollTop=list.scrollHeight}
 async function voiceSpeak(message){
  try{const clip=await voiceLibraryGet(message);if(clip){window.speechSynthesis?.cancel?.();const url=URL.createObjectURL(clip);const audio=new Audio(url);audio.onended=()=>URL.revokeObjectURL(url);audio.onerror=()=>URL.revokeObjectURL(url);await audio.play();return}}catch(e){console.warn('Recorded voice playback unavailable; using standard speech',e)}
@@ -375,12 +375,12 @@ function voiceParseTime(text){
 function voiceRepeat(text){const s=String(text).toLowerCase();if(/\b(every day|daily)\b/.test(s))return 'daily';if(/\b(weekdays|every weekday|monday to friday)\b/.test(s))return 'weekdays';if(/\b(every week|weekly|every sunday|every monday|every tuesday|every wednesday|every thursday|every friday|every saturday)\b/.test(s))return 'weekly';if(/\b(every month|monthly)\b/.test(s))return 'monthly';if(/\b(every year|yearly|annually)\b/.test(s))return 'yearly';return 'none'}
 function voiceCleanTitle(text){
  let s=String(text).toLowerCase().trim();
- s=s.replace(/^(?:please\s+)?(?:remind me to|remind me|set (?:a )?reminder (?:to|for)|create (?:a )?reminder (?:to|for)|add (?:a )?reminder (?:to|for)|reminder to)\s*/,'');
- s=s.replace(/\b(?:tomorrow|today|day after tomorrow|next\s+)?(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b/g,' ').replace(/\b(?:today|tomorrow|day after tomorrow)\b/g,' ');
+ s=s.replace(/^(?:please\s+)?(?:remind me to\b|remind me|set (?:a )?reminder (?:to|for)|create (?:a )?reminder (?:to|for)|add (?:a )?reminder (?:to|for)|reminder to)\s*/,'');
+ s=s.replace(/(?<!every )\b(?:on\s+)?(?:next\s+)?(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b/g,' ').replace(/\b(?:(?:the\s+)?day after tomorrow|today|tomorrow)\b/g,' ');
  s=s.replace(/\b(?:on\s+)?(?:\d{4}-\d{1,2}-\d{1,2}|\d{1,2}(?:st|nd|rd|th)?\s+(?:january|february|march|april|may|june|july|august|september|october|november|december)(?:\s+20\d{2})?|(?:january|february|march|april|may|june|july|august|september|october|november|december)\s+\d{1,2}(?:st|nd|rd|th)?(?:,?\s+20\d{2})?)\b/g,' ');
  s=s.replace(/\b(?:at\s*)?\d{1,2}(?::\d{2})?\s*(?:a\.?m\.?|p\.?m\.?)\b/g,' ').replace(/\bat\s+\d{1,2}(?::\d{2})?\b/g,' ').replace(/\bin\s+\d+\s*(?:minutes?|mins?|hours?|hrs?|days?)\b/g,' ');
  s=s.replace(/\b(?:every day|daily|weekdays|every weekday|monday to friday|every week|weekly|every sunday|every monday|every tuesday|every wednesday|every thursday|every friday|every saturday|every month|monthly|every year|yearly|annually)\b/g,' ');
- return s.replace(/^to\s+/,'').replace(/\b(?:to|on|at)\s*$/,'').replace(/^[\s,.-]+|[\s,.-]+$/g,'').replace(/\s+/g,' ');
+ return s.trim().replace(/^to\s+/,'').replace(/\b(?:to|on|at)\s*$/,'').replace(/^[\s,.-]+|[\s,.-]+$/g,'').replace(/\s+/g,' ');
 }
 function voiceTimeFromRelative(value){return lagosParts(value.toISOString())}
 function voiceFormatTime(time){const [h,m]=time.split(':').map(Number),suffix=h>=12?'PM':'AM',hour=h%12||12;return hour+':'+String(m).padStart(2,'0')+' '+suffix}

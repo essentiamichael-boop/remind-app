@@ -1,28 +1,31 @@
-// Presentation only: page entrance and smooth list changes. No data or backend logic.
+// Presentation only. No reminder data or backend logic lives here.
 (()=>{
- const reduced=matchMedia('(prefers-reduced-motion: reduce)');
- const crumb=document.getElementById('crumb');
+ const $=s=>document.querySelector(s);
+ // Opening screen: CSS fades it out; a tap skips it.
+ const splash=$('#splash');
+ if(splash){
+  splash.addEventListener('click',()=>splash.remove());
+  setTimeout(()=>splash.remove(),3100);
+ }
+ // Page entrance, only when the view changes.
+ const crumb=$('#crumb');
  let shown='',timer;
  function enter(){
   if(crumb.textContent===shown)return;
   shown=crumb.textContent;
-  document.body.dataset.view=shown.toLowerCase();
   document.body.classList.add('view-enter');
   clearTimeout(timer);
   timer=setTimeout(()=>document.body.classList.remove('view-enter'),800);
+  window.scrollTo(0,0);
  }
  new MutationObserver(enter).observe(crumb,{childList:true});
  enter();
- // Cards slide into place when one is completed or deleted.
- const draw=window.render;
- const nameCards=()=>document.querySelectorAll('.reminder-card').forEach(card=>{
-  const id=card.querySelector('[data-complete]').dataset.complete;
-  card.style.viewTransitionName='r-'+id.replace(/[^A-Za-z0-9_-]/g,'');
+ // The invitation card opens the same assistant as the floating microphone.
+ document.querySelectorAll('[data-open-voice]').forEach(b=>b.addEventListener('click',()=>$('#heroVoiceBtn').click()));
+ // Escape closes whichever window is open.
+ document.addEventListener('keydown',e=>{
+  if(e.key!=='Escape')return;
+  for(const [box,close] of [['#voiceDialog','#voiceCloseBtn'],['#voiceLibraryDialog','#voiceLibraryClose'],['#modal','#closeModal']])
+   if(!$(box).classList.contains('hidden'))return $(close).click();
  });
- window.render=()=>{
-  const sameView=document.querySelector('.nav-item.active')?.dataset.view===document.body.dataset.view&&view===document.body.dataset.view;
-  if(!sameView||!document.startViewTransition||reduced.matches||document.hidden)return draw();
-  nameCards();
-  document.startViewTransition(()=>{draw();nameCards()});
- };
 })();
