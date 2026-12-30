@@ -27,7 +27,8 @@ function localReminderOccurrences(reminder){
  const start=new Date(reminder.date+'T00:00:00Z');
  if(Number.isNaN(start.getTime()))return result;
  const startDay=start.getUTCDay(), startDate=start.getUTCDate(), startMonth=start.getUTCMonth();
- for(let offset=0;offset<366&&result.length<limit;offset++){
+ const horizon=rule==='yearly'?366*3:366;
+ for(let offset=0;offset<horizon&&result.length<limit;offset++){
   const day=new Date(start.getTime()+offset*86400000);
   const date=day.toISOString().slice(0,10);
   if(rule==='none'&&offset>0)break;
