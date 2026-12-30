@@ -18,8 +18,8 @@ let listenersReady = false;
 let tokenWaiter = null;
 
 function selectedSound() {
-  const key = localStorage.getItem('remind-native-sound') || 'default';
-  return SOUND_OPTIONS[key] ? key : 'default';
+  const key = localStorage.getItem('remind-native-sound') || 'alarm';
+  return SOUND_OPTIONS[key] ? key : 'alarm';
 }
 
 async function createChannels() {
