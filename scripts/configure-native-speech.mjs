@@ -26,6 +26,7 @@ const bridgeSource = `package ${packageName};
 
 import android.content.Context;
 import android.media.MediaPlayer;
+import android.media.MediaRecorder;
 import android.speech.tts.TextToSpeech;
 import android.util.Base64;
 import android.webkit.JavascriptInterface;
@@ -39,6 +40,8 @@ public final class RemindSpeechBridge {
     private boolean speechReady = false;
     private String pendingMessage;
     private MediaPlayer player;
+    private MediaRecorder recorder;
+    private File recordingFile;
 
     public RemindSpeechBridge(Context context) {
         this.context = context.getApplicationContext();
@@ -60,6 +63,46 @@ public final class RemindSpeechBridge {
         if (textToSpeech == null || message == null || message.trim().isEmpty()) return;
         if (!speechReady) { pendingMessage = message; return; }
         textToSpeech.speak(message, TextToSpeech.QUEUE_FLUSH, null, "remind-voice-response");
+    }
+
+    @JavascriptInterface
+    public synchronized boolean startRecording() {
+        try {
+            if (recorder != null) stopRecording();
+            recordingFile = File.createTempFile("remind-recording-", ".m4a", context.getCacheDir());
+            recorder = new MediaRecorder();
+            recorder.setAudioSource(MediaRecorder.AudioSource.MIC);
+            recorder.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4);
+            recorder.setAudioEncoder(MediaRecorder.AudioEncoder.AAC);
+            recorder.setAudioEncodingBitRate(128000);
+            recorder.setAudioSamplingRate(44100);
+            recorder.setOutputFile(recordingFile.getAbsolutePath());
+            recorder.prepare();
+            recorder.start();
+            return true;
+        } catch (Exception error) {
+            if (recorder != null) { try { recorder.release(); } catch (Exception ignored) {} recorder = null; }
+            if (recordingFile != null) { recordingFile.delete(); recordingFile = null; }
+            return false;
+        }
+    }
+
+    @JavascriptInterface
+    public synchronized String stopRecording() {
+        if (recorder == null || recordingFile == null) return "";
+        try {
+            recorder.stop();
+            recorder.release();
+            recorder = null;
+            byte[] bytes = java.nio.file.Files.readAllBytes(recordingFile.toPath());
+            recordingFile.delete();
+            recordingFile = null;
+            return Base64.encodeToString(bytes, Base64.NO_WRAP);
+        } catch (Exception error) {
+            if (recorder != null) { try { recorder.release(); } catch (Exception ignored) {} recorder = null; }
+            if (recordingFile != null) { recordingFile.delete(); recordingFile = null; }
+            return "";
+        }
     }
 
     @JavascriptInterface
@@ -103,6 +146,12 @@ public final class RemindSpeechBridge {
             textToSpeech.shutdown();
             textToSpeech = null;
         }
+        if (recorder != null) {
+            try { recorder.stop(); } catch (Exception ignored) {}
+            recorder.release();
+            recorder = null;
+        }
+        if (recordingFile != null) { recordingFile.delete(); recordingFile = null; }
         if (player != null) {
             try { player.stop(); } catch (Exception ignored) {}
             player.release();
