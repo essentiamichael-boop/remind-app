@@ -325,7 +325,6 @@ async function voiceSpeak(message){
   if(!('speechSynthesis'in window)||!window.SpeechSynthesisUtterance)return;
   try{speechSynthesis.cancel();const utterance=new SpeechSynthesisUtterance(message);utterance.lang='en-NG';utterance.rate=1;utterance.pitch=1;speechSynthesis.speak(utterance)}catch(e){console.warn('Speech output unavailable',e)}
  }
- }
 function voiceReply(message,speak=null){voiceAddMessage('assistant',message);const needsSpokenFollowUp=speak===true||(speak===null&&(/[?]\s*$/.test(message)||/^(Please (?:say|specify|tell me)|I still need)/i.test(message)));if(needsSpokenFollowUp)voiceSpeak(message);$('#voiceStatus').textContent='Ready when you are'}
 function voiceStatus(message){$('#voiceStatus').textContent=message}
 function voiceAddDays(date,days){const p=date.split('-').map(Number),d=new Date(Date.UTC(p[0],p[1]-1,p[2]+days));return d.toISOString().slice(0,10)}
