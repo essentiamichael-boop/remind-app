@@ -32,7 +32,7 @@
  function clock(){
   const now=new Date(),timeZone='Africa/Lagos';
   const hour=Number(new Intl.DateTimeFormat('en-GB',{timeZone,hour:'2-digit',hourCycle:'h23'}).format(now));
-  $('#greeting').textContent=hour<12?'GOOD MORNING':hour<17?'GOOD AFTERNOON':'GOOD EVENING';
+  $('#greeting').textContent=hour<12?'Good morning':hour<17?'Good afternoon':'Good evening';
   $('#dateLabel').textContent=now.toLocaleDateString(undefined,{timeZone,month:'short',day:'numeric',year:'numeric'});
  }
  setInterval(clock,30000);

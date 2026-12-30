@@ -166,3 +166,12 @@ body:has(.modal-backdrop:not(.hidden),.voice-backdrop:not(.hidden),.voice-librar
 .welcome-row .eyebrow{font-weight:500}
 .welcome-row h1{font-weight:600}
 .welcome-row h1 span{font-weight:400}
+
+/* sentence case, regular weights; size carries the hierarchy */
+.eyebrow,.side-label,.welcome-row .eyebrow{font-size:13px;font-weight:400}
+.welcome-row h1,.section-heading h2,.modal h2,.voice-head h2,.voice-library-panel h2,.stat-card strong,.splash-title,.say-text strong,.voice-fab{font-weight:600}
+.welcome-row h1 span{font-weight:400}
+.stat-top,.reminder-date-group,.reminder-time,.text-btn,.primary-btn,.secondary-btn,.voice-prompts button,.modal label,.reminder-main strong,.setting-row strong,.voice-library-item strong,.reminder-card.overdue .reminder-time{font-weight:500}
+.nav-item,.tabbar .nav-item,.fab-label{font-weight:500}
+@media(max-width:650px){.fab-label{color:#b9b7e6}}
+.breadcrumb b,.avatar,.profile-mini strong{font-weight:500}

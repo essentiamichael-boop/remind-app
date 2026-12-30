@@ -293,7 +293,7 @@ document.addEventListener('pointerdown',e=>{
  const sidebar=$('#sidebar');
  const menu=$('#menuBtn');
  if(sidebar.classList.contains('open')&&!sidebar.contains(e.target)&&!menu.contains(e.target))setSidebarOpen(false);
-},true);$('#dateLabel').textContent=new Date().toLocaleDateString(undefined,{timeZone:'Africa/Lagos',month:'short',day:'numeric',year:'numeric'});const hour=Number(new Intl.DateTimeFormat('en-GB',{timeZone:'Africa/Lagos',hour:'2-digit',hourCycle:'h23'}).format(new Date()));$('#greeting').textContent=hour<12?'GOOD MORNING':hour<17?'GOOD AFTERNOON':'GOOD EVENING';
+},true);$('#dateLabel').textContent=new Date().toLocaleDateString(undefined,{timeZone:'Africa/Lagos',month:'short',day:'numeric',year:'numeric'});const hour=Number(new Intl.DateTimeFormat('en-GB',{timeZone:'Africa/Lagos',hour:'2-digit',hourCycle:'h23'}).format(new Date()));$('#greeting').textContent=hour<12?'Good morning':hour<17?'Good afternoon':'Good evening';
 if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js',{scope:'./'}).catch(()=>{}));
 importChatGPTReminderFromUrl();render();connectCloud();window.addEventListener('online',()=>connectCloud());
 window.addEventListener('focus',()=>{if(cloudReady&&Date.now()-lastCloudRefresh>15000)connectCloud()});
