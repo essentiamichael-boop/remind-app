@@ -28,4 +28,14 @@
   for(const [box,close] of [['#voiceDialog','#voiceCloseBtn'],['#voiceLibraryDialog','#voiceLibraryClose'],['#modal','#closeModal']])
    if(!$(box).classList.contains('hidden'))return $(close).click();
  });
+ // Keep the greeting and date current while the app stays open (West Africa Time).
+ function clock(){
+  const now=new Date(),timeZone='Africa/Lagos';
+  const hour=Number(new Intl.DateTimeFormat('en-GB',{timeZone,hour:'2-digit',hourCycle:'h23'}).format(now));
+  $('#greeting').textContent=hour<12?'GOOD MORNING':hour<17?'GOOD AFTERNOON':'GOOD EVENING';
+  $('#dateLabel').textContent=now.toLocaleDateString(undefined,{timeZone,month:'short',day:'numeric',year:'numeric'});
+ }
+ setInterval(clock,30000);
+ window.addEventListener('focus',clock);
+ document.addEventListener('visibilitychange',clock);
 })();

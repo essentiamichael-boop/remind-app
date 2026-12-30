@@ -160,3 +160,9 @@ body:has(.modal-backdrop:not(.hidden),.voice-backdrop:not(.hidden),.voice-librar
 }
 @media(max-height:620px){.voice-stage{height:96px}.voice-stage .voice-mic{width:64px;height:64px}.ring{width:64px;height:64px}.voice-prompts,.voice-footnote{display:none}}
 @media(prefers-reduced-motion:reduce){.splash{display:none}}
+
+/* no added letter spacing anywhere; lighter greeting */
+*,*::before,*::after{letter-spacing:0!important;font-kerning:none}
+.welcome-row .eyebrow{font-weight:500}
+.welcome-row h1{font-weight:600}
+.welcome-row h1 span{font-weight:400}
