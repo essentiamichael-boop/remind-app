@@ -156,7 +156,7 @@ async function sendFcm(env,device,payload) {
 async function subscribeNative(request,env,ownerId) {
  const body=await request.json();
  if(typeof body.token!=='string'||body.token.length<40||body.token.length>4096) return response({error:'Invalid native token.'},400);
- const allowed=['reminders_default','reminders_chime','reminders_bell','reminders_digital'];
+ const allowed=['reminders_default','reminders_chime','reminders_bell','reminders_digital','reminders_alarm'];
  const channel=allowed.includes(body.channelId)?body.channelId:'reminders_default';
  const id=base64url(await sha256(body.token));
  await env.DB.prepare('INSERT INTO native_push_tokens (id,owner_id,token,channel_id) VALUES (?,?,?,?) ON CONFLICT(token) DO UPDATE SET owner_id=excluded.owner_id,channel_id=excluded.channel_id,updated_at=CURRENT_TIMESTAMP').bind(id,ownerId,body.token,channel).run();
