@@ -18,7 +18,15 @@ let listenersReady = false;
 let tokenWaiter = null;
 
 function selectedSound() {
-  const key = localStorage.getItem('remind-native-sound') || 'alarm';
+  let key = localStorage.getItem('remind-native-sound');
+  if (!key) {
+    key = 'alarm';
+    localStorage.setItem('remind-native-sound', key);
+  } else if (key === 'default' && localStorage.getItem('remind-alarm-tone-migrated') !== '1') {
+    key = 'alarm';
+    localStorage.setItem('remind-native-sound', key);
+    localStorage.setItem('remind-alarm-tone-migrated', '1');
+  }
   return SOUND_OPTIONS[key] ? key : 'alarm';
 }
 
