@@ -347,24 +347,22 @@ function voiceStatus(message){$('#voiceStatus').textContent=message}
 function voiceAddDays(date,days){const p=date.split('-').map(Number),d=new Date(Date.UTC(p[0],p[1]-1,p[2]+days));return d.toISOString().slice(0,10)}
 function voiceWeekday(date){return new Date(date+'T12:00:00Z').getUTCDay()}
 function voiceParseDate(text){
- const s=String(text).toLowerCase().replace(/,/g,' ').replace(/\\s+/g,' ').trim(),today=localDate();
- if(/\\bday after tomorrow\\b/.test(s))return voiceAddDays(today,2);
- if(/\\btomorrow\\b/.test(s))return voiceAddDays(today,1);
- if(/\\btoday\\b/.test(s))return today;
+ const s=String(text).toLowerCase().replace(/,/g,' ').replace(/\s+/g,' ').trim(),today=localDate();
+ if(/\bday after tomorrow\b/.test(s))return voiceAddDays(today,2);
+ if(/\btomorrow\b/.test(s))return voiceAddDays(today,1);
+ if(/\btoday\b/.test(s))return today;
  const names=['sunday','monday','tuesday','wednesday','thursday','friday','saturday'];
- for(let i=0;i<names.length;i++){const re=new RegExp('\\\\b(?:next\\\\s+)?'+names[i]+'\\\\b');if(re.test(s)){let delta=(i-voiceWeekday(today)+7)%7;if(delta===0)delta=7;return voiceAddDays(today,delta)}}
+ for(let i=0;i<names.length;i++){const re=new RegExp('\\b(?:next\\s+)?'+names[i]+'\\b');if(re.test(s)){let delta=(i-voiceWeekday(today)+7)%7;if(delta===0)delta=7;return voiceAddDays(today,delta)}}
  const valid=(year,month,day)=>{const v=new Date(Date.UTC(year,month-1,day));return v.getUTCFullYear()===year&&v.getUTCMonth()===month-1&&v.getUTCDate()===day?v.toISOString().slice(0,10):null};
- let m=s.match(/\\b(20\\d{2})[-/](\\d{1,2})[-/](\\d{1,2})\\b/);
+ let m=s.match(/\b(20\d{2})[-/](\d{1,2})[-/](\d{1,2})\b/);
  if(m)return valid(+m[1],+m[2],+m[3]);
- // Nigeria-style numeric dates: day/month/year (or day/month in the current year).
- m=s.match(/\\b(\\d{1,2})[/-](\\d{1,2})(?:[/-](20\\d{2}))?\\b/);
+ m=s.match(/\b(\d{1,2})[/-](\d{1,2})(?:[/-](20\d{2}))?\b/);
  if(m){let value=valid(+(m[3]||today.slice(0,4)),+m[2],+m[1]);if(value&&!m[3]&&value<today)value=valid(+today.slice(0,4)+1,+m[2],+m[1]);if(value)return value}
  const months=['january','february','march','april','may','june','july','august','september','october','november','december'],monthPattern=months.join('|'),yearNow=+today.slice(0,4);
- // Accept "30 December", "30th of December", and "December 30th".
- m=s.match(new RegExp('\\\\b(\\\\d{1,2})(?:st|nd|rd|th)?\\\\s+(?:of\\\\s+)?('+monthPattern+')(?:\\\\s+(20\\\\d{2}))?\\\\b'));
+ m=s.match(new RegExp('\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?('+monthPattern+')(?:\\s+(20\\d{2}))?\\b'));
  let day,month,year,explicitYear;
  if(m){day=+m[1];month=months.indexOf(m[2])+1;explicitYear=!!m[3];year=+(m[3]||yearNow)}
- else{m=s.match(new RegExp('\\\\b('+monthPattern+')\\\\s+(\\\\d{1,2})(?:st|nd|rd|th)?(?:\\\\s+(20\\\\d{2}))?\\\\b'));if(!m)return null;month=months.indexOf(m[1])+1;day=+m[2];explicitYear=!!m[3];year=+(m[3]||yearNow)}
+ else{m=s.match(new RegExp('\\b('+monthPattern+')\\s+(\\d{1,2})(?:st|nd|rd|th)?(?:\\s+(20\\d{2}))?\\b'));if(!m)return null;month=months.indexOf(m[1])+1;day=+m[2];explicitYear=!!m[3];year=+(m[3]||yearNow)}
  let value=valid(year,month,day);if(!value)return null;
  if(!explicitYear&&value<today)value=valid(year+1,month,day);
  return value;
